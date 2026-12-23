@@ -165,8 +165,9 @@ public final class Nostr {
             require(key.equals("about") || !value.contains("\n"));
             switch (key) {
                 case "picture": case "banner": case "website":
+                    java.net.URI uri = java.net.URI.create(value);
+                    require(uri.getHost() != null && uri.getHost().length() <= 253 && uri.getUserInfo() == null);
                     require(value.matches("https://[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+(/[A-Za-z0-9_./?&=%+~:#@!,-]*)?"));
-                    require(java.net.URI.create(value).getUserInfo() == null);
                     break;
                 case "nip05":
                     require(value.length() <= 254 && value.matches("[a-z0-9._-]+@[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+"));

@@ -303,7 +303,7 @@ const profileFixture = `{"name":"demo","display_name":"Demo","about":"A public b
 
 func TestMetadataPolicy(t *testing.T) {
 	now := time.Unix(1000, 0)
-	for _, content := range []string{`{}`, `{"name":null}`, `{"name":123}`, `{"name":"a","name":"b"}`, `{"wallet":"x"}`, `{"picture":"javascript:bad"}`, `{"nip05":"bad"}`, `{"about":"\u202emasked"}`, `{"name":"` + strings.Repeat("x", 129) + `"}`} {
+	for _, content := range []string{`{}`, `{"name":null}`, `{"name":123}`, `{"name":"a","name":"b"}`, `{"wallet":"x"}`, `{"picture":"javascript:bad"}`, `{"picture":"https://-bad.example.org/"}`, `{"nip05":"bad"}`, `{"about":"\u202emasked"}`, `{"name":"` + strings.Repeat("x", 129) + `"}`} {
 		raw, _ := json.Marshal(note{Kind: 0, Content: content, Created: 1000, Tags: [][]string{}})
 		if _, err := parseNote(string(raw), now); err == nil {
 			t.Fatal("unsafe profile")

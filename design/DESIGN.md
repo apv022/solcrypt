@@ -482,7 +482,7 @@ or unblocking action in this build. Revoke again on an independently restored va
   transport cannot be recalled. No claim of instant revocation across disconnected devices.
 - Limit to kind 0 public profiles and plain kind 1 notes with nonempty content up to 4096 UTF-8 bytes, 32 tags,
   8 nonempty strings per tag and bounded clock skew. No message crypto API, delegated
-  signing, profile writes, zap or wallet methods, relay authentication or secret export.
+  signing, external identity claims, zap or wallet methods, relay authentication or secret export.
   Test fresh clients with dummy identities. Do not deploy to a live vault.
 
 ### Dependency provenance

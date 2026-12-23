@@ -76,7 +76,7 @@ final class NostrTest {
             verifier.update(digest,0,32);
             T.check(verifier.verifySignature(Crypto.unhex((String)signedProfile.get("sig"))),"signed metadata");
             for (String bad : Arrays.asList("{}", "{\"name\":1}", "{\"name\":\"a\",\"name\":\"b\"}",
-                    "{\"wallet\":\"test\"}", "{\"picture\":\"javascript:alert(1)\"}", "{\"nip05\":\"bad\"}")) {
+                    "{\"wallet\":\"test\"}", "{\"picture\":\"javascript:alert(1)\"}", "{\"picture\":\"https://-bad.example.org/\"}", "{\"nip05\":\"bad\"}")) {
                 String malformed = Json.write(Json.map("kind",0,"created_at",1000,"content",bad,"tags",Collections.emptyList()));
                 T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(malformed,pub,1000),"unsafe metadata");
             }

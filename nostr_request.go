@@ -307,7 +307,7 @@ func verify(n note) bool {
 	return err == nil && sig.Verify(h[:], pk)
 }
 
-var profileURL = regexp.MustCompile(`^https://[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+(/[A-Za-z0-9_./?&=%+~:#@!,-]*)?$`)
+var profileURL = regexp.MustCompile(`^https://[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?([.][a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+(/[A-Za-z0-9_./?&=%+~:#@!,-]*)?$`)
 var profileNIP05 = regexp.MustCompile(`^[a-z0-9._-]+@[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+$`)
 
 // A metadata event replaces the complete public profile. Never fetch links,
@@ -327,7 +327,7 @@ func profileOK(n note) bool {
 		switch k {
 		case "picture", "banner", "website":
 			u, e := url.Parse(v)
-			if e != nil || u.User != nil || !profileURL.MatchString(v) {
+			if e != nil || u.User != nil || len(u.Hostname()) > 253 || !profileURL.MatchString(v) {
 				return false
 			}
 		case "nip05":
