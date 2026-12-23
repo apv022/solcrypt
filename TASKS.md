@@ -292,3 +292,4 @@ Existing backup pickers remain user-directed. No stored passphrase or folder acc
   Allow name, display_name, about, pronouns, HTTPS picture/banner/website and nip05.
   Reject payment fields, identity claims, AUTH, relay lists and other event kinds.
   Check profile publication separately on a private relay. No live-site changes.
+- Match the New button exactly in the emulator. Amethyst sends separate external identity claims (10011) after profile metadata. Decline those even when empty.
