@@ -112,8 +112,14 @@ Then open the extension's options page and press **Test connection**: it walks t
   (`isTrusted`). No secret is written into the page except the value of the field being filled.
   The master password is typed only into the popup, never into a page.
 - A login saved for `https` offered on a plain `http` page of the same site is marked
-  *Not secure*; filling it (or copying its password from the popup) needs a second click on
-  *Fill anyway*, and only then does the extension send `allow_insecure` to `solcrypt.fill`.
+  *Not secure*; filling it (or copying its password) needs a second click on *Fill anyway* in the
+  popup, and only then does the background send `allow_insecure` to `solcrypt.fill`, once, for the
+  frame and login the popup named. The page's own panel only points to the popup.
+- A click on the panel or the save bar counts only when the person could see them: not when the
+  page faded, moved or covered SolCrypt's element (Firefox cannot tell about covering).
+- Sandboxed frames are never filled, whatever address they carry. A generated password goes only
+  to a page of the origin it was made for. A submitted login nobody answers about is forgotten
+  after five minutes, and a page that submits forms by itself is not listened to.
 - The extension never calls the vault on its own (no badge counts on navigation), so SolCrypt's
   auto-lock still locks an idle vault.
 

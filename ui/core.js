@@ -97,7 +97,10 @@ export function wipe() {
   state.rows = []; state.trash = []; state.loaded = false;
   stopTotp();
   for (const d of document.querySelectorAll('sol-dialog, sol-sheet')) { try { d.close(); } catch { /* not open */ } d.remove(); }
-  for (const id of ['detail', 'tool', 'rows']) { const n = document.getElementById(id); if (n) n.replaceChildren(); }
+  // The sidebar's folder names come from the vault too.
+  for (const id of ['detail', 'tool', 'rows', 'tiles', 'folders']) document.getElementById(id)?.replaceChildren();
+  const t = document.getElementById('folders-title');
+  if (t) t.hidden = true;
 }
 
 /** Locks the vault now (solcrypt.lock), then shows the unlock screen. */

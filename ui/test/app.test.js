@@ -383,3 +383,40 @@ test('settings: browser setup only downloads checked bytes and never registers a
     assert.deepEqual(a.fake.calls.slice(start), ['browser_extension', 'browser_extension', 'browser_extension']);
   } finally { a.close(); }
 });
+
+test('app: a lock clears the sidebar, and drops a late generated password or export', async () => {
+  const a = await openApp();
+  try {
+    a.fake.item('b2').folder = 'Synthetic folder';
+    await unlock(a);
+    await until(() => a.$('#folders').textContent.includes('Synthetic folder'), 'the folder');
+    await lockFromApp(a);
+    assert.equal(a.$('#folders').childElementCount + a.$('#tiles').childElementCount, 0, 'no folder name or count stays');
+
+    await unlock(a);
+    a.fake.hold('generate');
+    a.$('[data-view="generator"]').click();
+    await until(() => a.fake.pending('generate') === 1, 'the generator request');
+    await lockFromApp(a);
+    a.fake.release('generate');
+    await sleep(100);
+    assert.ok(!a.doc.body.textContent.includes('synthetic-generated'));
+
+    // The generator stays the open view, so there is no list to wait for.
+    a.$('#unlock').elements.pw.value = PASSWORD;
+    a.$('#unlock').requestSubmit();
+    (await until(() => a.mode() === 'vault' && a.$('[data-view="settings"]'), 'the vault')).click();
+    let files = 0;
+    a.win.URL.createObjectURL = () => { files++; return 'about:blank#file'; };
+    a.fake.hold('export');
+    (await until(() => a.$('[data-s="export"]'), 'the export button')).click();
+    const pw = await until(() => a.$('sol-dialog [name="p1"]'), 'the password question');
+    pw.value = pw.form.p2.value = 'synthetic export password';
+    pw.form.requestSubmit();
+    await until(() => a.fake.pending('export') === 1, 'the export request');
+    await lockFromApp(a);
+    a.fake.release('export');
+    await sleep(100);
+    assert.equal(files, 0, 'no file is written after a lock');
+  } finally { a.close(); }
+});

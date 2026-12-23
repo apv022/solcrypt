@@ -126,6 +126,38 @@
     return layer;
   }
 
+  // ---- is our UI what the person sees? --------------------------------------------------------
+
+  /** Our panels the browser says are really on screen: uncovered, not transformed, not faded. */
+  const onScreen = new WeakSet();
+  let watcher = null;
+  try {
+    const o = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting && e.isVisible) onScreen.add(e.target); else onScreen.delete(e.target);
+    }, { threshold: 0.5, trackVisibility: true, delay: 100 });
+    if (o.trackVisibility) watcher = o; // Firefox has none: untouched() alone decides there
+  } catch { /* the same */ }
+
+  function watch(node) { watcher?.observe(node); }
+
+  /** Whether the page left our element as we made it: a faded or moved one can sit under a click. */
+  function untouched() {
+    if (!host.isConnected || host.parentNode !== document.documentElement) return false;
+    return [host, document.documentElement].every((e) => {
+      const s = getComputedStyle(e);
+      return Number(s.opacity) === 1 && s.visibility === 'visible' && s.display !== 'none' && s.transform === 'none' &&
+        s.filter === 'none' && s.clipPath === 'none' && s.mixBlendMode === 'normal' && (s.maskImage || 'none') === 'none';
+    }) && getComputedStyle(host).position === 'fixed';
+  }
+
+  /** Whether e is the person's own click on something they could see; if not, says where to go. */
+  function clicked(e, node) {
+    if (!e.isTrusted) return false;
+    if (untouched() && (!watcher || onScreen.has(node))) return true;
+    toast('This page covers SolCrypt. Use SolCrypt from the toolbar.');
+    return false;
+  }
+
   function el(tag, cls, text) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -226,6 +258,7 @@
     panel.setAttribute('role', 'listbox');
     panel.append(el('div', 'note', 'SolCrypt…'));
     ui().append(panel);
+    watch(panel);
     positionPanel();
     const r = await ask({ type: 'cs.matches' });
     if (!panel || panelField !== field) return;
@@ -249,8 +282,8 @@
         if (it.insecure) b.append(el('span', 'warn', 'Not secure: saved for https'));
         b.addEventListener('mousedown', (e) => e.preventDefault());
         b.addEventListener('click', (e) => {
-          if (!e.isTrusted) return;
-          if (it.insecure) { confirmInsecure(it.id, field); return; }
+          if (!clicked(e, panel)) return;
+          if (it.insecure) { warnInsecure(field); return; }
           closePanel();
           fillItem(it.id, field);
         });
@@ -262,10 +295,10 @@
 
   /**
    * The insecure-page warning: the login was saved for https and this page is plain http, so
-   * anyone on the network can read what is filled. Filling needs a real click on "Fill anyway",
-   * which is the only way allowInsecure is ever sent.
+   * anyone on the network can read what is filled, and may have written this page. So the
+   * question is asked where the page cannot reach: in the toolbar popup, never here.
    */
-  function confirmInsecure(id, field) {
+  function warnInsecure(field) {
     closePanel();
     if (!field || !field.isConnected) return;
     panelField = field;
@@ -273,18 +306,14 @@
     panel.setAttribute('role', 'alertdialog');
     panel.setAttribute('aria-label', 'This page is not secure');
     panel.append(el('div', 'head', 'Not secure'),
-      el('div', 'note', 'This login was saved for https, but this page is plain http: anyone on the network can read what you fill in.'));
+      el('div', 'note', 'This login was saved for https, but this page is plain http: anyone on the network can read what you fill in. If you want to fill it all the same, do it from SolCrypt in the toolbar.'));
     const actions = el('div', 'actions');
-    const cancel = el('button', 'btn', 'Cancel');
-    const go = el('button', 'btn danger', 'Fill anyway');
+    const cancel = el('button', 'btn', 'Close');
+    const go = el('button', 'btn', 'Open SolCrypt');
     cancel.type = go.type = 'button';
     for (const b of [cancel, go]) b.addEventListener('mousedown', (e) => e.preventDefault());
     cancel.addEventListener('click', (e) => { if (e.isTrusted) closePanel(); });
-    go.addEventListener('click', (e) => {
-      if (!e.isTrusted) return;
-      closePanel();
-      fillItem(id, field, true);
-    });
+    go.addEventListener('click', (e) => { if (e.isTrusted) { ask({ type: 'cs.openPopup' }); closePanel(); } });
     actions.append(cancel, go);
     panel.append(actions);
     ui().append(panel);
@@ -313,22 +342,25 @@
   /** value we filled -> field, so a login we filled is not offered for saving again. */
   const filledByUs = new WeakMap();
 
-  async function fillItem(id, field, allowInsecure) {
+  async function fillItem(id, field) {
     scan();
     const target = F.resultFor(found, field || document.activeElement);
     if (!target) return { filled: [], error: { code: 'not_found', message: 'no login form here' } };
-    const m = { type: 'cs.fill', id };
-    if (allowInsecure === true) m.allowInsecure = true;
-    const r = await ask(m);
-    if (!r.ok && r.error?.code === 'forbidden' && r.error?.message === 'insecure page' && !allowInsecure) {
-      // From the shortcut or the context menu: ask here, next to the field.
+    const r = await ask({ type: 'cs.fill', id });
+    if (!r.ok && r.error?.code === 'forbidden' && r.error?.message === 'insecure page') {
+      // From the shortcut or the context menu: say so here, next to the field.
       const f = field && F.iconFields(found).includes(field) ? field : F.iconFields(found)[0];
-      if (f) { confirmInsecure(id, f); return { filled: [], error: r.error }; }
+      if (f) { warnInsecure(f); return { filled: [], error: r.error }; }
     }
     if (!r.ok) { toast(explain(r.error)); return { filled: [], error: r.error }; }
     const filled = F.fill(target, r);
     if (target.password && r.pass) filledByUs.set(target.password, r.pass);
     return { filled };
+  }
+
+  /** Whether this document is of url's origin (a sandboxed one is of none). */
+  function sameOrigin(url) {
+    try { return new URL(url).origin === globalThis.origin; } catch { return false; }
   }
 
   function fillPassword(password) {
@@ -375,7 +407,7 @@
     actions.append(no, yes);
     bar.append(title, sub, actions);
     const answer = async (e, ok) => {
-      if (!e.isTrusted) return;
+      if (ok ? !clicked(e, bar) : !e.isTrusted) return;
       yes.disabled = no.disabled = true;
       const r = await ask({ type: 'cs.saveAnswer', token: save.token, save: ok });
       if (!ok) { hideBar(); return; }
@@ -389,6 +421,7 @@
     no.addEventListener('click', (e) => answer(e, false));
     yes.addEventListener('click', (e) => answer(e, true));
     ui().append(bar);
+    watch(bar);
   }
 
   // ---- noticing submitted logins ------------------------------------------------------------
@@ -421,9 +454,10 @@
   }
 
   document.addEventListener('submit', (e) => {
-    // Scripted submits (requestSubmit) count too: the values are still what the person typed,
-    // and a fake one can at most show the bar, which saves nothing without a real click.
-    if (!(e.target instanceof HTMLFormElement)) return;
+    // Scripted submits (requestSubmit) count too, soon after the person did something: the values
+    // are what they typed. A page submitting on its own is not heard: each one asks the vault,
+    // which would keep it from locking.
+    if (!(e.target instanceof HTMLFormElement) || navigator.userActivation?.isActive === false) return;
     scan();
     captured(groupFor(e.target));
   }, true);
@@ -454,11 +488,12 @@
     switch (m.type) {
       case 'bg.fill':
         if (typeof m.id !== 'string') return false;
-        fillItem(m.id, document.activeElement, m.allowInsecure === true).then(reply);
+        fillItem(m.id, document.activeElement).then(reply);
         return true;
       case 'bg.fillPassword':
         if (typeof m.password !== 'string') return false;
-        reply(fillPassword(m.password));
+        // Made for the page the person was looking at: not for one it became meanwhile.
+        reply(sameOrigin(m.url) ? fillPassword(m.password) : { filled: false });
         return false;
       case 'bg.showMatches': {
         scan();

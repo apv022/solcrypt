@@ -11,9 +11,7 @@ test('messages: content scripts get only their own operations', () => {
   M.content({ type: 'cs.submitted', user: 'alice', pass: 'p' });
   M.content({ type: 'cs.saveAnswer', token: 'a'.repeat(32), save: true });
   bad(() => M.content({ type: 'ext.call', action: 'solcrypt.get', args: {} }));
-  M.content({ type: 'cs.fill', id: '0123456789abcdef', allowInsecure: true });
-  bad(() => M.content({ type: 'cs.fill', id: '0123456789abcdef', allowInsecure: false }));
-  bad(() => M.content({ type: 'cs.fill', id: '0123456789abcdef', allowInsecure: 'yes' }));
+  bad(() => M.content({ type: 'cs.fill', id: '0123456789abcdef', allowInsecure: true })); // only the popup confirms
   bad(() => M.content({ type: 'cs.fill', id: '0123456789abcdef', url: 'https://evil.example' }));
   bad(() => M.content({ type: 'cs.matches', url: 'https://evil.example' }));
   bad(() => M.content({ type: 'cs.fill', id: '../../etc' }));

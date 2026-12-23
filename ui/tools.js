@@ -19,13 +19,13 @@ const toolBar = (title) => html`<header class="bar t-bar">
 
 let genSeq = 0;
 async function generate() {
-  const seq = ++genSeq;
+  const seq = ++genSeq, alive = session.guard();
   try {
     const g = await rp('generate', genOptions());
-    if (seq !== genSeq || state.view.kind !== 'generator') return;
+    if (!alive() || seq !== genSeq || state.view.kind !== 'generator') return;
     state.gen = g;
     paintGen();
-  } catch (e) { fail(e); }
+  } catch (e) { if (alive()) fail(e); }
 }
 
 function paintGen() {
@@ -247,14 +247,17 @@ const EXP_NOTES = {
 };
 
 async function doExport() {
+  const alive = session.guard();
   let password;
   if (expFormat === 'encrypted') {
     password = await askPassword('Export password', 'Choose a password for the export file. You need it to import the file again.', 'Export', { confirm: true });
     if (password === null) return;
     if (!password) { hooks.toast('Choose a password for the export', 'error'); return; }
   } else if (!await confirmBox('Export without encryption?', 'The file will hold all your passwords in plain text. Anyone who gets it can read them.', 'Export', { danger: true })) return;
+  if (!alive()) return;
   try {
     const r = await rp('export', expFormat === 'encrypted' ? { format: expFormat, password } : { format: expFormat });
+    if (!alive()) return; // locked meanwhile: no file of a closed vault
     const blob = new Blob([r.data], { type: expFormat === 'csv' ? 'text/csv' : 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -262,7 +265,7 @@ async function doExport() {
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     hooks.toast('Exported');
-  } catch (e) { fail(e); }
+  } catch (e) { if (alive()) fail(e); }
 }
 
 async function doImport(file) {

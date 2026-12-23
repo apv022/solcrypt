@@ -10,7 +10,7 @@
 //   - content scripts can only ask for their own frame's matches and fills; every other action
 //     is for the extension's own pages, and only the allowlisted ones;
 //   - a login saved for https is filled into a plain http page only after the person confirmed
-//     the warning (allow_insecure), in the page's own SolCrypt panel or in the popup;
+//     the warning (allow_insecure) in the popup, never on the word of a web page's frame;
 //   - nothing calls the vault on its own (no badge counts on navigation): every vault call is
 //     something the person did, so SolCrypt's auto-lock keeps working.
 import './lib/suffixes.js';
@@ -67,6 +67,7 @@ function noteFrame(sender, m) {
 /** Whether the frame that sent a message may be filled (top frame, or same site as the top). */
 function frameAllowed(sender) {
   if (!sender.tab || !U.fillable(sender.url)) return false;
+  if (sender.origin === 'null') return false; // a sandboxed document: the address is the site's, the page is not
   if (sender.frameId === 0) return true;
   return U.sameSite(sender.url, sender.tab.url);
 }
@@ -85,7 +86,20 @@ function pickFrame(tab) {
   return best ? { frameId: best.id, url: best.url } : { frameId: 0, url: tab.url };
 }
 
+/** tabId -> {id, frameId, url, at}: the insecure fill the person just confirmed in the popup. */
+const confirmed = new Map();
+const CONFIRM_TTL = 10 * 1000;
+
+/** Whether the person just confirmed filling login id into this very frame; good once. */
+function takeConfirmed(sender, id) {
+  const c = confirmed.get(sender.tab.id);
+  if (!c || c.id !== id || c.frameId !== sender.frameId || c.url !== sender.url) return false;
+  confirmed.delete(sender.tab.id);
+  return Date.now() - c.at < CONFIRM_TTL;
+}
+
 chrome.tabs.onRemoved.addListener((tabId) => {
+  confirmed.delete(tabId);
   frames.delete(tabId);
   dropPending(tabId);
   usernames.delete(tabId);
@@ -155,6 +169,7 @@ function siteOf(u) {
 async function setPending(tabId, p) {
   pending.set(tabId, p);
   try { await chrome.storage.session.set({ ['save:' + tabId]: p }); } catch { /* memory copy still works */ }
+  chrome.alarms.create('save:' + tabId, { when: p.at + SAVE_TTL });
   chrome.action.setBadgeText({ tabId, text: '+' }).catch(() => {});
 }
 
@@ -163,12 +178,13 @@ async function getPending(tabId) {
   if (!p) {
     try { p = (await chrome.storage.session.get('save:' + tabId))['save:' + tabId]; } catch { p = null; }
   }
-  if (p && Date.now() - p.at > SAVE_TTL) { await dropPending(tabId); p = null; }
+  if (p && Date.now() - p.at >= SAVE_TTL) { await dropPending(tabId); p = null; }
   return p || null;
 }
 
 async function dropPending(tabId) {
   pending.delete(tabId);
+  chrome.alarms.clear('save:' + tabId);
   try { await chrome.storage.session.remove('save:' + tabId); } catch { /* fine */ }
   chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {});
 }
@@ -188,10 +204,13 @@ async function onSubmitted(sender, user, pass) {
   let update = false, locked = false;
   try {
     const rows = await call('solcrypt.match', { url: sender.url });
-    const same = (rows || []).find((r) => (r.user || '') === user);
+    const mine = (rows || []).filter((r) => (r.user || '') === user);
+    const same = mine.find((r) => !r.insecure);
+    // Only a login saved for https, on a plain http page: say nothing, or whoever made the page
+    // could learn from it whether a password is right.
+    if (!same && mine.length) return;
     if (same) {
-      // Only compared here, never sent to the page: an http page may check an https login.
-      const cur = await call('solcrypt.fill', { id: same.id, url: sender.url, allow_insecure: true });
+      const cur = await call('solcrypt.fill', { id: same.id, url: sender.url }); // compared here, never sent to the page
       if (cur.pass === pass) return; // nothing new: no bar
       update = true;
     }
@@ -246,14 +265,17 @@ async function clearClipboard() {
   }
 }
 
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'raypass-clip') clearClipboard(); });
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === 'raypass-clip') clearClipboard();
+  if (a.name.startsWith('save:')) dropPending(Number(a.name.slice(5))); // nobody answered
+});
 
 // ---- messages -------------------------------------------------------------------------------
 
 async function onContent(m, sender) {
   switch (m.type) {
     case 'cs.state':
-      noteFrame(sender, m);
+      if (frameAllowed(sender)) noteFrame(sender, m);
       return {};
     case 'cs.matches': {
       if (!frameAllowed(sender)) throw new SolCryptError('forbidden', 'SolCrypt does not fill this frame');
@@ -266,9 +288,8 @@ async function onContent(m, sender) {
     }
     case 'cs.fill': {
       if (!frameAllowed(sender)) throw new SolCryptError('forbidden', 'SolCrypt does not fill this frame');
-      // allowInsecure: the person clicked "Fill anyway" on the insecure-page warning.
       const args = { id: m.id, url: sender.url };
-      if (m.allowInsecure === true) args.allow_insecure = true;
+      if (takeConfirmed(sender, m.id)) args.allow_insecure = true;
       const r = await call('solcrypt.fill', args);
       return { user: r.user || '', pass: r.pass || '', totp: r.totp || '' };
     }
@@ -300,9 +321,8 @@ async function onExt(m) {
     case 'ext.fillTab': {
       const tab = await chrome.tabs.get(m.tabId);
       const t = pickFrame(tab);
-      const fill = { type: 'bg.fill', id: m.id };
-      if (m.allowInsecure === true) fill.allowInsecure = true; // confirmed in the popup
-      const r = await chrome.tabs.sendMessage(tab.id, fill, { frameId: t.frameId }).catch(() => null);
+      if (m.allowInsecure === true) confirmed.set(tab.id, { id: m.id, frameId: t.frameId, url: t.url, at: Date.now() });
+      const r = await chrome.tabs.sendMessage(tab.id, { type: 'bg.fill', id: m.id }, { frameId: t.frameId }).catch(() => null);
       if (!r) throw new SolCryptError('not_found', 'no login form on this page');
       if (r.error) throw new SolCryptError(r.error.code, r.error.message);
       return r;
@@ -311,7 +331,7 @@ async function onExt(m) {
       const tab = await chrome.tabs.get(m.tabId);
       const t = pickFrame(tab);
       if (t.frameId !== 0 && !U.sameSite(t.url, tab.url)) throw new SolCryptError('forbidden', 'frame from another site');
-      const r = await chrome.tabs.sendMessage(tab.id, { type: 'bg.fillPassword', password: m.password }, { frameId: t.frameId }).catch(() => null);
+      const r = await chrome.tabs.sendMessage(tab.id, { type: 'bg.fillPassword', password: m.password, url: t.url }, { frameId: t.frameId }).catch(() => null);
       if (!r?.filled) throw new SolCryptError('not_found', 'no password field on this page');
       return r;
     }

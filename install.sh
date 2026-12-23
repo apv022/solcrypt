@@ -38,7 +38,7 @@ def fresh():
             "Existing app files found. Inspect them before installing.")
 
 def download(url, path, limit):
-    subprocess.run(["curl", "-q", "-fsSL", "--proto", "=https", "--max-time", "180",
+    subprocess.run(["curl", "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "180",
                     "--max-filesize", str(limit), "-o", path, url], check=True)
     require(path.stat().st_size <= limit, "Oversize download")
     return path.read_bytes()

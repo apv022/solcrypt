@@ -293,10 +293,13 @@ behind a proxy like Sol's.
   make the call again. Older Sol versions ignore the marks (installing still works) and store the
   call's arguments and output in `inbox.json` in plain text.
 - **Only http and https pages get domain matching.** Matching by registrable domain uses a
-  short embedded list of multi-part and hosting suffixes (`urlmatch/suffixes.txt`), not the
-  full Public Suffix List. Any other scheme needs the same scheme, host and port. The
-  insecure-page warning (an https login on an http page) exists only in the extension,
-  because Android browsers do not reliably report the scheme to autofill.
+  copy of the Public Suffix List that ships with each version (`urlmatch/suffixes.txt`), so a
+  suffix added since then is not known yet. Any other scheme needs the same scheme, host and
+  port. On Android 8 browsers do not report whether a page is https, so the insecure-page
+  warning is not shown there.
+- **On Android, only browsers SolCrypt knows by their signing certificate get site matches**
+  (`android/src/app/solcrypt/core/BrowserCerts.java`). In any other browser you pick the login
+  yourself from the search each time.
 - **Two vaults set up offline need recovering.** If two devices each set up a vault before
   they ever synced, the earlier vault wins. The other vault's items are kept but cannot be
   read with the winner's key. `solcrypt.status` lists them in `orphaned_keyrings`;

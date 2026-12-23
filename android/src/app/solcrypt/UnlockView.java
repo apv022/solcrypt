@@ -111,7 +111,7 @@ final class UnlockView {
                 return false;
             }
         };
-        (setup ? pw2 : pw).setImeOptions(EditorInfo.IME_ACTION_GO);
+        (setup ? pw2 : pw).setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         (setup ? pw2 : pw).setOnEditorActionListener(enter);
 
         if (!setup && repo.session().keyring() != null && Bio.enabled(a, repo.session().keyring().id)) {

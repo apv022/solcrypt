@@ -1,5 +1,30 @@
 # TASKS.md
 
+## Security pass (2026-12-23, branch `security-fixes`)
+
+Written so that anyone can carry on from here. The rules themselves are in design/DESIGN.md
+(URL matching, Browser extension, Android), extension/README.md and android/README.md.
+
+- [x] Site matching uses the whole Public Suffix List, in Go, the extension and Android. To
+  update it, download the list and run `go run ./cmd/suffixes list.dat YYYY-MM-DD`.
+- [x] Actions: a dry run describes the call and never holds a secret; a save from a plain http
+  page leaves https logins alone; repeated ids in an import are handled.
+- [x] Extension: a confirmation for a plain http page is given in the popup only; sandboxed
+  frames are not filled; clicks on something the page hid or covered don't count; a submitted
+  login waiting for an answer is dropped after five minutes.
+- [x] Android: browsers are recognised by their certificate (`core/BrowserCerts.java`), http pages
+  ask first, keyboards are asked not to learn what is typed.
+- [x] Web UI: a lock clears the sidebar, and a late generator or export answer is dropped.
+- [ ] Load the packed extension in a real Chrome and Firefox and fill, save and generate once.
+  So far its parts ran in headless Chromium: `extension/test/background.test.js` runs the
+  background against a made-up browser and vault.
+- [ ] Try autofill on a phone in Chrome, Vanadium and Firefox. Browsers without a pinned
+  certificate now offer only "Search SolCrypt". To add one, put its package and the SHA-256 of its
+  signing certificate, checked against a second source, in `BrowserCerts.java` and the manifest.
+- [ ] Refresh the suffix list before each release.
+
+Checks: `make check`, `make browser-test`, `android/test.sh`, `sh scripts/test-install.sh`.
+
 ## First install from a Linux shell
 
 - [x] Verify the official stable Sol app record against the Home publisher pin with OpenSSL ML-DSA-87 and accept only the matching Linux bundle and manifest. Skip an existing installation.

@@ -10,6 +10,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -107,6 +108,8 @@ final class Ui {
         e.setTextColor(color(c, R.color.text));
         e.setHintTextColor(color(c, R.color.text2));
         e.setSingleLine(true);
+        // Whatever is typed in SolCrypt, keyboards are asked not to learn it.
+        e.setImeOptions(e.getImeOptions() | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         e.setBackground(rounded(c, color(c, R.color.surface), 12, color(c, R.color.outline)));
         e.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
         if (password) {

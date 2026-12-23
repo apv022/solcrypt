@@ -240,7 +240,7 @@ public class MainActivity extends BaseActivity {
         col.addView(banner);
         final EditText search = Ui.input(this, "Search", false);
         search.setText(query);
-        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         search.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             public boolean onEditorAction(TextView v, int id, KeyEvent e) {
                 // The list already filters as you type: the search key just puts the keyboard away.

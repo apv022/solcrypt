@@ -32,11 +32,14 @@ framework and `javax.crypto` only: no Gradle, no AndroidX, no third-party code.
   entropy computed like the Go app.
 - **Autofill** (`RaypassAutofillService`): finds username/password/one-time-code fields from
   autofill hints, HTML attributes, input types and id/hint words; offers logins matching
-  `androidapp://<package>`, or the web domain reported by a known browser (URL rules, the
+  `androidapp://<package>`, or the web domain reported by a known browser, known by its package
+  and signing certificate (`core/BrowserCerts.java`) (URL rules, the
   suffix list `../urlmatch/suffixes.txt` and the equivalent domains `../urlmatch/equivalent.txt`,
   e.g. x.com and twitter.com, shared with the Go app) (any other app could claim any domain, so
   only browsers are believed). In a browser only the fields of the focused frame are filled,
-  under that frame's domain, so a cross-site iframe never gets the page's login. A one-time-code
+  under that frame's domain, so a cross-site iframe never gets the page's login. A login saved for
+  https is not offered on a plain http page; picking it there from the search asks first. In a
+  browser SolCrypt doesn't know, only the search is offered and nothing is remembered. A one-time-code
   field gets the item's TOTP code, computed when you pick it.
 - **Search SolCrypt**: every login screen also gets a "Search SolCrypt" entry ("Unlock SolCrypt"
   when locked), which opens a picker of your logins, the likely ones first (a curated table of

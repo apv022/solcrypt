@@ -273,11 +273,13 @@ Notes fixed by the Go implementation (the table above is authoritative for shape
 ### URL matching
 
 Normalize: lowercase scheme and host, default scheme `https`. Two URLs match when their
-**registrable domain** is equal (eTLD+1, using an embedded short list of multi-part public
-suffixes: `co.uk`, `com.au`, `co.jp`, `github.io`, … ; else last two labels), or for IP
+**registrable domain** is equal (eTLD+1 by the Public Suffix List, wildcards, exceptions and private
+suffixes such as `github.io` included; else last two labels), or for IP
 addresses and `localhost`, host and port are equal. Android apps are URLs `androidapp://<package>`
 and match exactly. Registrable-domain matching is for `http`/`https` only: a URL with any other
 scheme (`javascript://bank.com/`, `ftp://bank.com`) matches only the same scheme, host and port.
+The list is embedded (`urlmatch/suffixes.txt`, `extension/lib/suffixes.js`), never fetched; `go run
+./cmd/suffixes` writes both from a newer copy of it.
 
 **Equivalent domains.** A few groups of registrable domains are one account
 (`urlmatch/equivalent.txt`, one group per line: `x.com twitter.com`; `google.com youtube.com
@@ -297,8 +299,10 @@ domain, 1 equivalent domains, 0 no match. Best-match ordering: highest score, th
 of the same site (a downgraded or misconfigured page: anyone on the network reads what is
 typed there) is *insecure*: `raypass.match` marks the row `"insecure": true` and `raypass.fill`
 answers `forbidden` "insecure page" unless called with `allow_insecure: true`. A login that also
-has a matching `http` URL was saved for that page on purpose and is not insecure. Clients send
-`allow_insecure` only after the person confirmed a warning (the extension's "Fill anyway").
+has an `http` URL matching at least as well was saved for that page on purpose and is not insecure.
+Clients send `allow_insecure` only after the person confirmed a warning ("Fill anyway" in the
+extension's popup; Android's picker asks the same way). `save_login` from such a page never changes
+an insecure match, nor says whether its password is the same: it adds a login for that page.
 The web UI does not fill pages and is unaffected.
 
 ## Web UI (served by the app at `/`, opened at `http://raypass.localhost:7777/`)
@@ -335,10 +339,10 @@ Sol's own sign-in (the admin token of the OS user) is the gate. Host name:
   all, generator.
 - Keyboard shortcut `Ctrl+Shift+L` fills the best match.
 - Insecure pages: a match marked `insecure` shows "Not secure" in the field's panel and the
-  popup; filling it (or copying its password from the popup) needs a second, real click on a
-  "Fill anyway" warning, and only then is `allow_insecure` sent. The background's own
-  password comparison before offering to save sends `allow_insecure` (the secret never reaches
-  the page).
+  popup; filling it (or copying its password) needs a second, real click on "Fill anyway" in the
+  popup, and only then does the background send `allow_insecure`. The page's panel only points
+  there: a plain http page may have been written by whoever would read the password. Nothing is
+  offered for saving, or compared, for an insecure match.
 - Fill only into the top frame or same-registrable-domain frames; the URL passed to
   `raypass.fill` is the frame's URL as seen by the background (`sender.url`), never from the page.
 - `raypass-native install` writes the host manifests for Chrome, Chromium, Brave, Edge, Firefox
@@ -378,10 +382,11 @@ with its token, and does the crypto above itself in Java (`javax.crypto`, no thi
 - Presentations are plain `RemoteViews` in the autofill dropdown, which works with every
   keyboard. No inline (keyboard strip) suggestions: they need a `Slice` in the private format
   androidx's `InlineSuggestionUi` writes, which this build cannot use (no AndroidX).
-  No insecure-page warning on Android: browsers report the page's domain to an autofill
-  service (`ViewStructure.getWebDomain`) but its scheme only on Android 9+ and not from every
-  browser (`getWebScheme`, else taken as `https`), so an http page cannot be told from https
-  reliably. Android fills as before; the warning is the extension's.
+- **Browsers and insecure pages.** A browser is believed about the page only when its package and
+  signing certificate are both in `core/BrowserCerts.java`; any other browser gets the picker
+  alone, with no site matches and no "Remember". A login saved for `https` is not offered on a
+  plain `http` page, and picking it there asks first. Android 8 has no `getWebScheme`: the page is
+  taken as `https` there. A page with any other scheme has no site.
 - Clipboard: copies are marked sensitive (`ClipDescription.EXTRA_IS_SENSITIVE`) and cleared.
 - `FLAG_SECURE` on every window that may show a secret.
 - Built with no Gradle, like Sol's own APK (`android/build.sh`: javac, d8, aapt2, apksigner).

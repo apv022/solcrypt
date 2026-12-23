@@ -44,6 +44,7 @@ export function install(win) {
       setLocked(false); return { status: 200, body: { ok: true } };
     }
     if (name === 'lock') { setLocked(true); return { status: 200, body: { ok: true } }; }
+    if (name === 'export') return { status: 200, body: { data: '{}', filename: 'synthetic.json' } };
     if (name === 'generate') return { status: 200, body: { password: 'synthetic-generated', entropy_bits: 90 } };
     if (VAULT.has(name) && locked) return err(403, 'forbidden', 'locked');
     const it = a.id ? items.get(a.id) : null;
