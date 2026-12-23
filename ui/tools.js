@@ -175,7 +175,7 @@ function drawSettings(focus) {
           <strong>Linux · Set up in-place updates once</strong>
           <span>Use the signed local SolCrypt app (0.3.8 or later) with Brave or Chromium. On this browser desktop only, open the browser first, then run</span>
           <code id="ext-setup"></code>
-          <span>Confirm SETUP. In Developer mode, choose <b>Load unpacked</b> once and select <code>~/.solcrypt-extension/current</code>. Keep your existing extension installed and check its ID and settings. Respect browser policy.</span>
+          <span>Confirm SETUP. In Developer mode, choose <b>Load unpacked</b> once and select <code>~/.solcrypt-extension/current</code>. In Home, press Ctrl+H to show hidden folders. Keep your existing extension installed and check its ID and settings. Respect browser policy.</span>
           <small>Update status is local to <b>Extension options → Check installed app</b>. After each signed desktop app upgrade, choose <b>Update extension</b> there and confirm with Zenity or KDialog. This page cannot see your browser installation. Firefox requires a signed XPI for permanent installation.</small>
           <strong>Manual ZIP alternative</strong>
           <label>Browser <select id="ext-browser"><option value="brave">Brave</option><option value="chromium">Chromium</option><option value="chrome">Chrome</option></select></label>

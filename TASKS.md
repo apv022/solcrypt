@@ -277,3 +277,4 @@ with a disposable identity before relying on device interoperability.
 - Exercise browser Load unpacked through the visible developer controls in the disposable profile. Check activation after runtime.reload.
 - Xvfb uses a disposable Openbox session so the GTK picker receives the selected managed path.
 - Start the CI picker on Home and show hidden directories before selecting the managed folder.
+- In Home use Ctrl+H to show the managed directory in the Linux picker.

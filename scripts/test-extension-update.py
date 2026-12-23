@@ -121,16 +121,21 @@ with sync_playwright() as pw:
     # Start on Home, not Recent, and explicitly show hidden directories.
     key('alt+Home')
     key('ctrl+h')
+    buttons={}
     def choose(label,clicks=1):
         active=subprocess.check_output(['xdotool','getactivewindow']).decode().strip()
         image=subprocess.check_output(['import','-window',active,'png:-'])
         words=subprocess.check_output(['tesseract','stdin','stdout','--psm','6','tsv'],input=image).decode().splitlines()
         labels=[line.split('\t') for line in words if len(line.split('\t'))==12 and line.split('\t')[11].strip()]
-        print('Disposable picker labels',[row[11] for row in labels][:55],flush=True)
-        buttons=[r for r in labels if label in r[11].lower()]
-        if not buttons:
+        # Record the location of Open before the selection highlight hides it.
+        for r in labels:
+            for name in ('extension','current','open'):
+                if name in r[11].lower():
+                    buttons[name]=tuple(map(int,r[6:10]))
+        if label not in buttons:
             return False
-        x,y,w,h=map(int,buttons[-1][6:10])
+        x,y,w,h=buttons[label]
+        print('Select',label,x,y,flush=True)
         subprocess.run(['xdotool','mousemove','--window',active,str(x+w//2),str(y+h//2),'click','--repeat',str(clicks),'1'],check=True)
         manager.wait_for_timeout(800)
         return True
@@ -139,8 +144,9 @@ with sync_playwright() as pw:
         if not choose('extension',2):
             raise RuntimeError('Managed folder missing')
     assert choose('current')
-    if not choose('open'):
-        key('Return')
+    assert choose('open')
+    if 'Select the extension directory' in dialog():
+        key('alt+o')
     manager.wait_for_timeout(1100)
     if not manager.locator('extensions-item').count():
         print('Picker state',manager.locator('extensions-load-error').all_inner_texts(),flush=True)

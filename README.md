@@ -139,7 +139,7 @@ app locally through Sol first. Open your browser. In a local terminal run once
 
 For Chromium replace `brave` with `chromium`. Confirm SETUP. At
 `brave://extensions` use Developer mode → Load unpacked on
-`~/.solcrypt-extension/current` once, if policy permits. This is the migration
+`~/.solcrypt-extension/current` once, if policy permits. Press Ctrl+H in Home to show hidden folders. This is the migration
 from the old ZIP. Keep the existing extension installed and retain the original
 folder until you verify the same ID, settings and Test connection. Never uninstall
 to change paths as that can erase storage. Stop if your browser refuses adoption.
