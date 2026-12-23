@@ -67,10 +67,10 @@ def check(page, expected):
             const m=await (await fetch(chrome.runtime.getURL('solcrypt-managed.json'))).json();
             const v=chrome.runtime.getManifest().version;
             if(m.Version!==v) return 'version mismatch';
-            return (await chrome.runtime.sendNativeMessage('app.solcrypt.update',['check',m.Token,v,''])).status;
+            return (await chrome.runtime.sendNativeMessage('app.solcrypt.update',{request:['check',m.Token,v,'']})).status;
           } catch(e) {return e.message.slice(0,90)}
         })()"""))
-        data=json.dumps(['check',meta['Token'],meta['Version'],''],separators=(',',':')).encode()
+        data=json.dumps({'request':['check',meta['Token'],meta['Version'],'']},separators=(',',':')).encode()
         result=subprocess.run([str(app),url.split('options/')[0]], input=struct.pack('<I',len(data))+data,stdout=subprocess.PIPE)
         print('Direct status',result.returncode,len(result.stdout))
         raise AssertionError('Unexpected update status')

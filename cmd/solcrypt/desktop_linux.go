@@ -257,10 +257,20 @@ func serveUpdate(in io.Reader, out io.Writer, root, v string, f files, ask func(
 	if _, err := io.ReadFull(in, b); err != nil {
 		return refused
 	}
-	var q []string
-	if json.Unmarshal(b, &q) != nil || len(q) != 4 {
+	// Chrome requires a top-level object. One property with an ordered
+	// array avoids any reliance on the browser's JSON member ordering.
+	var request struct {
+		Request [4]string `json:"request"`
+	}
+	if json.Unmarshal(b, &request) != nil {
 		return refused
 	}
+	var compact bytes.Buffer
+	canonical, _ := json.Marshal(request)
+	if json.Compact(&compact, b) != nil || !bytes.Equal(compact.Bytes(), canonical) {
+		return refused
+	}
+	q := request.Request
 	if q[3] != v && q[3] != "" {
 		return refused
 	}

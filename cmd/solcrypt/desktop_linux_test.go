@@ -66,7 +66,7 @@ func TestArchive(t *testing.T) {
 func send(t *testing.T, root, v string, f files, req any, ask func(string, string) bool) string {
 	t.Helper()
 	var in, out bytes.Buffer
-	b, _ := json.Marshal(req)
+	b, _ := json.Marshal(map[string]any{"request": req})
 	binary.Write(&in, binary.LittleEndian, uint32(len(b)))
 	in.Write(b)
 	if err := serveUpdate(&in, &out, root, v, f, ask); err != nil {

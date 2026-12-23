@@ -64,7 +64,7 @@ if (location.href === 'chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/optio
       const { Token, Version } = await response.json();
       if (!/^[0-9a-f]{64}$/.test(Token) || Version !== version) throw new Error();
       const result = await chrome.runtime.sendNativeMessage('app.solcrypt.update',
-        [install ? 'apply' : 'check', Token, version, target]);
+        { request: [install ? 'apply' : 'check', Token, version, target] });
       if (!/^\d+\.\d+\.\d+$/.test(result?.version)) throw new Error();
       if (!install && result.status === 'available') {
         available = result.version;
