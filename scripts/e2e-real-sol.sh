@@ -50,6 +50,13 @@ id_of() { sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p' <<<"$out" | head -1; }
 echo "== build"
 (cd "$ROOT" && make -s package >/dev/null && go build -o "$T/solcrypt-native" ./cmd/solcrypt-native)
 
+if [[ -n "${UPDATE_CHROME:-}" ]]; then
+    mkdir "$T/next"
+    (cd "$ROOT" && git archive HEAD | tar -xC "$T/next")
+    (cd "$T/next" && sed -i 's/"version": "0.3.0"/"version": "0.3.1"/' app.json extension/manifest.json &&
+        go build -o "$T/next-app" ./cmd/solcrypt)
+fi
+
 echo "== two devices of one person (A on :$PA, B on :$PB)"
 for d in A B; do mkdir -p "$T/home$d"; done
 use A; sol init --name Alice --device devA --transport direct --listen 127.0.0.1:0 --ui 127.0.0.1:$PA --files "$T/driveA" >/dev/null
@@ -182,6 +189,12 @@ with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PI
     assert not reply()["ok"]
 PYTEST
 ok "Nostr public key, signature and revocation over native messaging"
+
+if [[ -n "${UPDATE_CHROME:-}" ]]; then
+    SOL_BIN="$SOL_BIN" xvfb-run -a "$UPDATE_PYTHON" "$ROOT/scripts/test-extension-update.py" \
+        "$ROOT/build/solcrypt-app/solcrypt" "$T/next-app" "$GH"
+    ok "installed extension update"
+fi
 
 echo "== the UI is served through the daemon"
 want 0 curl -fsS --noproxy '*' "http://solcrypt.localhost:$PA/"; has '<title>SolCrypt</title>'

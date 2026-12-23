@@ -358,11 +358,14 @@ test('settings: browser setup only downloads checked bytes and never registers a
     assert.ok(guide.textContent.includes('Load unpacked'));
     assert.ok(guide.textContent.includes('Never run this on the vault server'));
     assert.ok(a.$('#ext-register').textContent.endsWith('register brave'));
+    assert.ok(a.$('#ext-setup').textContent.endsWith('browser-setup brave'));
+    assert.ok(guide.textContent.includes('~/.solcrypt-extension/current'));
     const select = a.$('#ext-browser');
     select.value = 'chromium';
     select.dispatchEvent(new a.win.Event('change', { bubbles: true }));
     assert.equal(a.$('#ext-page').textContent, 'chrome://extensions');
     assert.ok(a.$('#ext-register').textContent.endsWith('register chromium'));
+    assert.ok(a.$('#ext-setup').textContent.endsWith('browser-setup chromium'));
     const downloads = [];
     a.win.HTMLAnchorElement.prototype.click = function () { downloads.push(this.download); };
     const button = a.$('[data-s="extension"]');

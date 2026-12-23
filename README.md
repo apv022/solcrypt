@@ -130,6 +130,30 @@ master password once Sol has synced the `keys` feed. To build for another platfo
 
 ## Browser extension
 
+**Brave or Chromium on Linux, starting with 0.3.8.** Update the signed SolCrypt
+app locally through Sol first. Open your browser. In a local terminal run once
+
+```sh
+"${SOL_DIR:-$HOME/.local/share/sol}/apps/solcrypt/solcrypt" browser-setup brave
+```
+
+For Chromium replace `brave` with `chromium`. Confirm SETUP. At
+`brave://extensions` use Developer mode → Load unpacked on
+`~/.solcrypt-extension/current` once, if policy permits. This is the migration
+from the old ZIP. Keep the existing extension installed and retain the original
+folder until you verify the same ID, settings and Test connection. Never uninstall
+to change paths as that can erase storage. Stop if your browser refuses adoption.
+
+After each signed desktop app upgrade, open **Extension options → Check installed
+app → Update extension**. Approve the desktop prompt (Zenity or KDialog) and
+refresh open tabs after reload. No repeated ZIPs. One managed folder is shared
+by enrolled browsers, so reload the extension in any other open profiles too.
+To undo the last exchange, run the same command with `browser-rollback` in place
+of `browser-setup brave`, confirm ROLLBACK and reload in the browser.
+No browser profile is scanned. Firefox permanent installs require a signed XPI.
+
+**Manual alternative.**
+
 In **Settings → Browser extension**, choose Brave, Chromium or Chrome. Download the
 ZIP from your trusted SolCrypt app over HTTPS or localhost. The app checks its
 manifest version and public ID, and the browser compares SHA-256 before saving.

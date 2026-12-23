@@ -263,3 +263,11 @@ Replace ACINQ with pinned pure Java Bouncy Castle 1.87 and enforce the same nati
 check during APK builds. Preserve NIP-55, the envelope and the Sol release policy.
 See design/DESIGN.md for source and vector provenance. Check Amethyst on hardware
 with a disposable identity before relying on device interoperability.
+
+### Brave updates (0.3.8)
+
+- Linux desktop setup and rollback use the installed app binary, independently of
+  vault actions and solcrypt-native. See README and design/DESIGN.md.
+- Run the installed-extension CI smoke on disposable profiles. Repeat the manual
+  Arch/Brave steps in extension/README.md before claiming device compatibility.
+- Retain the CRX public identity. No store, self-hosted CRX or Firefox signing change.

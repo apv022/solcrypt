@@ -143,3 +143,23 @@ static server and open the page to run it by hand.
 - Firefox's sandboxed builds (Flatpak, Snap) cannot start native hosts; see above.
 - Forms inside closed shadow roots of the page, and cross-site login iframes (by design), are
   not filled.
+
+## Linux managed unpacked updates and hardware smoke test
+
+See the repository README for the one-time setup. This mode requires a standard
+user-owned local Sol installation, profile and home directory, a filesystem with
+atomic directory exchange and a desktop with Zenity or KDialog. Use only your
+verified installed SolCrypt app. The old ZIP and the standalone native helper
+cannot perform setup. The updater has its own extension-only native host.
+
+On Arch, use an isolated OS account, disposable Brave profile and test Sol vault.
+1. Load 0.3.7, record its ID and a harmless extension storage preference. Check
+   a dummy login and NIP-07 with a local HTTPS test client. Keep the extension.
+2. Install signed 0.3.8 locally, run browser-setup brave and load the current
+   directory once. Confirm the same ID and preference. Test connection.
+3. With the next verified build, check from Options, cancel the desktop prompt,
+   verify no change, then approve. Verify reload, ID, storage, fill, login save,
+   owner-approved NIP-07 and revocation after refreshing the page.
+4. Confirm browser-rollback and reload. Try a changed file in a disposable copy
+   and confirm refusal. Verify a policy-managed browser cannot be enrolled
+   against its policy. Do not enable developer mode where prohibited.

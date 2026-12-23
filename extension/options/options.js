@@ -38,3 +38,52 @@ async function test() {
 
 $('test').addEventListener('click', test);
 $('web').addEventListener('click', () => chrome.tabs.create({ url: 'http://solcrypt.localhost:7777/' }));
+
+// A fresh one-shot process resolves the current signed desktop installation.
+// No runtime message handler, content script, page or vault action proxies this.
+if (location.href === 'chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/options/options.html' &&
+    window === top && navigator.platform.startsWith('Linux')) {
+  $('updates').hidden = false;
+  const version = chrome.runtime.getManifest().version;
+  const status = $('update-status');
+  const check = $('check-update');
+  const apply = $('apply-update');
+  let available = '';
+  status.textContent = 'Running ' + version + '. Check the installed app for updates.';
+  async function update(e) {
+    if (!e.isTrusted || !navigator.userActivation.isActive || !document.hasFocus()) return;
+    const install = e.currentTarget === apply;
+    if (check.disabled || (install && !available)) return;
+    const target = install ? available : '';
+    available = '';
+    check.disabled = apply.disabled = true;
+    status.textContent = install ? 'Waiting for desktop approval…' : 'Checking local installation…';
+    try {
+      const response = await fetch(chrome.runtime.getURL('solcrypt-managed.json'), { cache: 'no-store' });
+      if (!response.ok) throw new Error();
+      const { Token, Version } = await response.json();
+      if (!/^[0-9a-f]{64}$/.test(Token) || Version !== version) throw new Error();
+      const result = await chrome.runtime.sendNativeMessage('app.solcrypt.update',
+        [install ? 'apply' : 'check', Token, version, target]);
+      if (!/^\d+\.\d+\.\d+$/.test(result?.version)) throw new Error();
+      if (!install && result.status === 'available') {
+        available = result.version;
+        status.textContent = 'Running ' + version + '. Installed app offers ' + available + '.';
+        apply.disabled = false;
+      } else if (!install && result.status === 'current' && result.version === version) {
+        status.textContent = 'Up to date with the installed app · ' + version;
+      } else if (install && result.status === 'installed' && result.version === target) {
+        status.textContent = 'Installed ' + target + '. Reloading…';
+        chrome.runtime.reload();
+      } else if (install && result.status === 'cancelled') {
+        status.textContent = 'No change. Approval was declined or the desktop prompt is unavailable.';
+      } else throw new Error();
+    } catch {
+      status.textContent = 'Could not verify this installation. Check local setup in SolCrypt Settings → Browser extension. If an update was interrupted, reload the extension and check again.';
+    } finally {
+      check.disabled = false;
+    }
+  }
+  check.addEventListener('click', update);
+  apply.addEventListener('click', update);
+}

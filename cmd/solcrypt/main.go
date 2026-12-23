@@ -14,9 +14,17 @@ import (
 	"github.com/apv022/solcrypt"
 )
 
+var desktop func([]string) error
+
 func main() {
 	log.SetFlags(0)
 	log.SetPrefix("solcrypt: ")
+	if desktop != nil && len(os.Args) > 1 {
+		if err := desktop(os.Args[1:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	api, err := sol.FromEnv()
 	if err != nil {
 		log.Fatal(err)

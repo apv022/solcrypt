@@ -1,0 +1,108 @@
+"""Run only in the two-home CI fixture, under Xvfb, with disposable credentials."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+from playwright.sync_api import sync_playwright
+
+home = Path.home()
+assert home.name == 'homeA' and home.parent.name.startswith('solcrypt-e2e.')
+profile = home / '.config/chromium'
+profile.mkdir(parents=True, exist_ok=True)
+app = home / 'apps/solcrypt/solcrypt'
+app.parent.mkdir(parents=True)
+shutil.copy2(sys.argv[1], app)
+ext = home / '.solcrypt-extension/current'
+url = 'chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/options/options.html'
+subprocess.run(['script', '-qec', '"$HOME/apps/solcrypt/solcrypt" browser-setup chromium', '/dev/null'],
+               input=b'SETUP\n', check=True)
+subprocess.run([str(home.parent / 'solcrypt-native'), 'register', 'chromium'], check=True)
+assert ext.is_dir()
+# Chrome for Testing may resolve host registrations relative to its product folder.
+for product in ('google-chrome-for-testing', 'google-chrome'):
+    shutil.copytree(profile / 'NativeMessagingHosts', home / '.config' / product / 'NativeMessagingHosts')
+
+def owner(op, **kwargs):
+    result = subprocess.run([os.environ['SOL_BIN'], 'do', 'solcrypt.nostr', '--args', '-', '--json'],
+                            input=json.dumps(dict(op=op,password='e2e master password 2',**kwargs)).encode(),
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True)
+    return json.loads(result.stdout)
+
+def options():
+    page = browser.new_page()
+    page.goto(url)
+    page.bring_to_front()
+    page.click('#test')
+    page.wait_for_function("document.querySelector('#dot').classList.contains('ok')")
+    return page
+
+def check(page, expected):
+    page.click('#check-update')
+    page.wait_for_function("!document.querySelector('#check-update').disabled")
+    status = page.inner_text('#update-status')
+    print(status, flush=True)
+    assert expected in status
+
+def answer(page, keys):
+    page.click('#apply-update')
+    cmd = ['xdotool','search','--sync','--onlyvisible','--name','^SolCrypt update$']
+    win = subprocess.check_output(cmd,timeout=15).decode().splitlines()[0]
+    time.sleep(.4)
+    subprocess.run(['xdotool','windowfocus',win,'key',*keys], check=True)
+    time.sleep(1)
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch_persistent_context(str(profile),
+        executable_path=os.environ['UPDATE_CHROME'], headless=False,
+        ignore_default_args=['--disable-extensions'],
+        args=['--disable-extensions-except='+str(ext),'--load-extension='+str(ext)])
+    browser.set_default_timeout(15000)
+    # Intercept the synthetic form locally. No test credential may leave the fixture.
+    browser.route('**/*', lambda route: route.fulfill(content_type='text/html',
+        body='<form><input autocomplete="username"><input type="password" autocomplete="current-password"></form>')
+        if route.request.url == 'https://github.com/login' else route.abort())
+    p = options()
+    check(p,'Up to date')
+    p.evaluate("chrome.storage.local.set({updateFixture:'retained'})")
+    shutil.copy2(sys.argv[2], app.with_suffix('.new'))
+    app.with_suffix('.new').replace(app)
+    check(p,'offers 0.3.1')
+    p.evaluate("document.querySelector('#apply-update').click()")
+    assert p.is_enabled('#apply-update')
+    answer(p,['Escape'])
+    assert 'No change' in p.inner_text('#update-status')
+    p.bring_to_front()
+    check(p,'offers 0.3.1')
+    answer(p,['Right','Return'])
+    assert json.loads((ext/'manifest.json').read_text())['version']=='0.3.1'
+    p=options()
+    check(p,'Up to date')
+    assert p.evaluate('chrome.runtime.getManifest().version')=='0.3.1'
+    assert p.evaluate("chrome.storage.local.get('updateFixture')")=={'updateFixture':'retained'}
+    site=browser.new_page()
+    site.goto('https://github.com/login')
+    site.wait_for_function("!!window.nostr")
+    site.evaluate("window.resultKey = window.nostr.getPublicKey(); undefined")
+    for _ in range(30):
+        pending=owner('review')['Pending']
+        if pending:
+            break
+        time.sleep(.2)
+    assert pending and pending['Client']=='https://github.com'
+    key=owner('create')['Hex']
+    owner('approve',token=pending['Token'],key=key)
+    assert site.evaluate('window.resultKey')==key
+    result=p.evaluate("""async id => {
+      const tab=(await chrome.tabs.query({url:'https://github.com/login'}))[0];
+      return chrome.runtime.sendMessage({type:'ext.fillTab',tabId:tab.id,id});
+    }""",sys.argv[3])
+    assert result['ok']
+    assert site.locator('input[type=password]').input_value()=='E2E-pass-2'
+    browser.close()
+subprocess.run(['script','-qec','"$HOME/apps/solcrypt/solcrypt" browser-rollback','/dev/null'],
+               input=b'ROLLBACK\n',check=True)
+assert json.loads((ext/'manifest.json').read_text())['version']=='0.3.0'
+print('PASS installed extension, approval, reload, storage, native host, NIP-07, autofill and rollback')

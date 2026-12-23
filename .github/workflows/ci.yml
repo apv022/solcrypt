@@ -36,4 +36,15 @@ jobs:
           sdk=$(go list -m -f '{{.Dir}}' github.com/apv022/sol)
           test -n "$sdk"
           (cd "$sdk" && go build -mod=readonly -o "$RUNNER_TEMP/sol" ./cmd/sol)
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends zenity xdotool xvfb xauth
+            python3 -m venv "$RUNNER_TEMP/ui"
+            "$RUNNER_TEMP/ui/bin/pip" install playwright==1.56.0
+            export UPDATE_PYTHON="$RUNNER_TEMP/ui/bin/python"
+            curl -fsSL --retry 3 https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux64/chrome-linux64.zip -o "$RUNNER_TEMP/cft.zip"
+            echo "6b10f4a9d82f26bff4c2ad4884f3ff955245de7cd8c9ec0745eee485fdd2f4eb  $RUNNER_TEMP/cft.zip" | sha256sum -c -
+            unzip -q "$RUNNER_TEMP/cft.zip" -d "$RUNNER_TEMP"
+            export UPDATE_CHROME="$RUNNER_TEMP/chrome-linux64/chrome"
+          fi
           scripts/e2e-real-sol.sh "$RUNNER_TEMP/sol"
