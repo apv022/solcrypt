@@ -17,6 +17,8 @@ public class Client extends android.app.Activity {
     void request() {
         String payload = step == 4 ? "{malformed" : step == 5 ?
             "{\"kind\":1,\"created_at\":" + System.currentTimeMillis()/1000 + ",\"content\":\"Disposable note\",\"tags\":[],\"pubkey\":\"" + key + "\",\"sig\":\"\"}" : "";
+        if (step == 6) payload = "{\"kind\":0,\"created_at\":" + System.currentTimeMillis()/1000
+            + ",\"content\":\"{\\\"name\\\":\\\"demo\\\"}\",\"tags\":[[\"name\",\"demo\"]],\"pubkey\":\"" + key + "\",\"sig\":\"\"}";
         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("nostrsigner:"+payload)).setPackage("app.solcrypt");
         i.putExtra("type",step >= 4 ? "sign_event" : step == 3 ? "nip44_decrypt" : "get_public_key");
         if (step == 2) i.addCategory(Intent.CATEGORY_BROWSABLE);
@@ -28,9 +30,11 @@ public class Client extends android.app.Activity {
         if (step==1) {
             key=data.getStringExtra("result");
             if (!key.matches("[0-9a-f]{64}") || !"app.solcrypt".equals(data.getStringExtra("package"))) throw new AssertionError();
-        } else if (step==5) {
+        } else if (step>=5) {
             String sig=data.getStringExtra("result");
             if (!sig.matches("[0-9a-f]{128}") || !data.getStringExtra("event").contains(sig)) throw new AssertionError();
+            if (!data.getStringExtra("event").contains("\"kind\":"+(step==5 ? 1 : 0))) throw new AssertionError();
+            if (step==5) {step++; request(); return;}
             TextView t=new TextView(this);t.setText("NIP55 passed");setContentView(t);return;
         } else if (!data.getBooleanExtra("rejected",false) || data.hasExtra("result")) throw new AssertionError();
         step++;

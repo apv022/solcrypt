@@ -235,7 +235,7 @@ CI uses the same hosted Android SDK and D8 as Signed Latest after Maven Central 
   storage vectors, lock/deny/replay, two-device block and a loopback WebSocket bunker.
 - [ ] Review the pinned dependencies, release supply chain, crypto API
   use and confirmation UX. Review Sol caller identity through an installed local host.
-  Only kind 1 is allowed. Keep the approval surface narrow.
+  Only kind 0 profiles and kind 1 notes are allowed. Keep the approval surface narrow.
 - [ ] Load packaged extension with disposable Brave and Firefox profiles and the actual
   host. Verify nav, iframe, lock and block during approval, autofill and account switching.
 - [ ] Test fresh Amethyst and a second signed client in an emulator and on GrapheneOS.
@@ -288,3 +288,7 @@ New Nostr identity routes to the existing signer flow on both platforms.
 Existing backup pickers remain user-directed. No stored passphrase or folder access.
 - Isolate emulator resources on a fresh runner and capture boot failures before the device test.
 - Use an explicit temporary AVD home independent of the runner SDK defaults.
+- Review each kind 0 public replacement, including omitted-field warning and exact tags.
+  Allow name, display_name, about, pronouns, HTTPS picture/banner/website and nip05.
+  Reject payment fields, identity claims, AUTH, relay lists and other event kinds.
+  Check profile publication separately on a private relay. No live-site changes.

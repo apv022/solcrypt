@@ -78,6 +78,9 @@ async function run(op, { key, client, token }, file) {
       <button data-n="bunker">Start bunker</button>`}
     ${p ? html`<section class="opt-text">
       <strong>${p.Client}</strong><p>${p.Method} · one request only</p>
+      ${p.Event?.kind === 0 ? html`<strong>Replace your public profile</strong>
+        <p>Omitted fields may disappear. Links and NIP-05 are unverified.</p>
+        <pre dir="ltr">${JSON.stringify(JSON.parse(p.Event.content), null, 2)}</pre>` : ''}
       <pre dir="ltr">${JSON.stringify(p.Event, null, 2)}</pre>
       <button data-n="deny" data-token="${p.Token}">Deny</button>
       <button data-n="revoke" data-client="${p.Client}">Block client</button>

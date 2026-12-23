@@ -82,15 +82,31 @@ public class NostrActivity extends BaseActivity {
                 method = in.getStringExtra("type");
                 boolean sign = "sign_event".equals(method);
                 if (!sign && !("get_public_key".equals(method) && raw.isEmpty())) {
-                    android.widget.Toast.makeText(this, "SolCrypt supports public keys and public text notes only.", android.widget.Toast.LENGTH_LONG).show();
+                    android.widget.Toast.makeText(this, "SolCrypt supports public keys, public profiles and text notes only.", android.widget.Toast.LENGTH_LONG).show();
                     throw new SecurityException();
                 }
                 String current = in.getStringExtra("current_user");
-                col.addView(Ui.title(this, sign ? "Sign one public text note" : "Share a public key"));
-                col.addView(Ui.text(this, client, 15, R.color.text));
+                Map<String,Object> event = null;
                 if (sign) {
                     if (!repo.vault().nostrKeys().contains(current)) throw new SecurityException();
-                    String preview = Json.write(Nostr.parse(raw, current, System.currentTimeMillis()/1000));
+                    try {
+                        event = Nostr.parse(raw, current, System.currentTimeMillis()/1000);
+                    } catch (IllegalArgumentException rejected) {
+                        android.widget.Toast.makeText(this, "Unsupported or invalid event. Only public profiles and text notes are supported.", android.widget.Toast.LENGTH_LONG).show();
+                        throw rejected;
+                    }
+                }
+                boolean profile = sign && Long.valueOf(0).equals(event.get("kind"));
+                col.addView(Ui.title(this, profile ? "Replace your public profile" : sign ? "Sign one public text note" : "Share a public key"));
+                col.addView(Ui.text(this, client, 15, R.color.text));
+                if (sign) {
+                    if (profile) {
+                        col.addView(Ui.text(this, "Public profile replacement. Omitted fields may disappear. Links and NIP-05 are unverified.", 16, R.color.text));
+                        for (Map.Entry<String,Object> field : Json.obj(Json.parse((String) event.get("content"))).entrySet()) {
+                            col.addView(Ui.text(this, field.getKey() + " = " + Json.write(field.getValue()), 16, R.color.text));
+                        }
+                    }
+                    String preview = Json.write(event);
                     col.addView(Ui.text(this, preview, 16, R.color.text));
                 }
                 if (!sign) {

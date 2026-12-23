@@ -26,6 +26,8 @@ apksigner sign --ks "$TC/debug.keystore" --ks-pass pass:android --out client.apk
 kill -0 "$pid"
 timeout 150 adb wait-for-device
 timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+adb shell wm size 1080x2160
+adb shell wm density 280
 adb shell input keyevent 82
 adb shell svc wifi disable
 adb shell svc data disable

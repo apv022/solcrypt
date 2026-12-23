@@ -341,7 +341,7 @@ public class MainActivity extends BaseActivity {
         if (!adapter.items.isEmpty()) empty.setText("");
         else if (!query.trim().isEmpty()) empty.setText("Nothing matches “" + query.trim() + "”.");
         else if (trash) empty.setText("The trash is empty.");
-        else if (counts[0] == 0) empty.setText("Your vault is empty.\nTap + New to add a login, a note, a card, an identity or a wallet.");
+        else if (counts[0] == 0) empty.setText("Your vault is empty.\nTap + New to add a login, a note, a card, a personal identity, a wallet or a Nostr identity.");
         else empty.setText("Nothing here yet.");
         empty.setVisibility(adapter.items.isEmpty() ? View.VISIBLE : View.GONE);
     }

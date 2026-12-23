@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -79,7 +80,7 @@ func fields(raw string, allowed ...string) bool {
 func parseNote(raw string, now time.Time) (note, error) {
 	var n note
 	if !fields(raw, "kind", "created_at", "tags", "content", "pubkey") || json.Unmarshal([]byte(raw), &n) != nil ||
-		n.Kind != 1 || n.Created < now.Unix()-300 || n.Created > now.Unix()+30 || n.Tags == nil || len(n.Tags) > 32 ||
+		n.Kind != 1 && n.Kind != 0 || n.Created < now.Unix()-300 || n.Created > now.Unix()+30 || n.Tags == nil || len(n.Tags) > 32 ||
 		n.Content == "" || len(n.Content) > 4096 || !visible(n.Content) || n.Pub != "" && keyName(n.Pub) == "" {
 		return note{}, denied
 	}
@@ -91,6 +92,14 @@ func parseNote(raw string, now time.Time) (note, error) {
 			if s == "" || len(s) > 512 || !visible(s) {
 				return note{}, denied
 			}
+		}
+	}
+	if n.Kind == 0 {
+		var explicit struct {
+			Kind *int `json:"kind"`
+		}
+		if json.Unmarshal([]byte(raw), &explicit) != nil || explicit.Kind == nil || !profileOK(n) {
+			return note{}, denied
 		}
 	}
 	return n, nil
@@ -296,4 +305,83 @@ func verify(n note) bool {
 	}
 	sig, err := schnorr.ParseSignature(b)
 	return err == nil && sig.Verify(h[:], pk)
+}
+
+var profileURL = regexp.MustCompile(`^https://[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+(/[A-Za-z0-9_./?&=%+~:#@!,-]*)?$`)
+var profileNIP05 = regexp.MustCompile(`^[a-z0-9._-]+@[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+$`)
+
+// A metadata event replaces the complete public profile. Never fetch links,
+// grant a standing permission or allow a tag to override a reviewed field.
+func profileOK(n note) bool {
+	if !fields(n.Content, "name", "display_name", "about", "picture", "banner", "website", "nip05", "pronouns") {
+		return false
+	}
+	var m map[string]string
+	if json.Unmarshal([]byte(n.Content), &m) != nil || len(m) == 0 {
+		return false
+	}
+	for k, v := range m {
+		if v == "" || !visible(v) || len(v) > 2048 || k != "about" && strings.Contains(v, "\n") {
+			return false
+		}
+		switch k {
+		case "picture", "banner", "website":
+			u, e := url.Parse(v)
+			if e != nil || u.User != nil || !profileURL.MatchString(v) {
+				return false
+			}
+		case "nip05":
+			if len(v) > 254 || !profileNIP05.MatchString(v) {
+				return false
+			}
+		case "about":
+		default:
+			if len(v) > 128 {
+				return false
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for _, t := range n.Tags {
+		if len(t) < 2 {
+			return false
+		}
+		k := t[0]
+		switch k {
+		case "client":
+			if len(t) > 3 {
+				return false
+			}
+		case "imeta":
+			image := ""
+			attrs := map[string]bool{}
+			for _, part := range t[1:] {
+				a, b, ok := strings.Cut(part, " ")
+				if !ok || b == "" || attrs[a] {
+					return false
+				}
+				attrs[a] = true
+				switch a {
+				case "url":
+					image = b
+				case "m", "x", "dim", "size", "blurhash", "alt":
+				default:
+					return false
+				}
+			}
+			if image == "" || image != m["picture"] && image != m["banner"] {
+				return false
+			}
+			k += image
+		default:
+			if len(t) != 2 || m[k] != t[1] {
+				return false
+			}
+		}
+		if seen[k] {
+			return false
+		}
+		seen[k] = true
+	}
+	return true
 }

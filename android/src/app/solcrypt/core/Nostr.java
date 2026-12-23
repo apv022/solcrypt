@@ -155,11 +155,57 @@ public final class Nostr {
         }
     }
 
+    private static void profile(String content, List<Object> tags) {
+        Map<String,Object> m = Json.obj(Json.parse(content, true));
+        require(m != null && !m.isEmpty());
+        for (Map.Entry<String,Object> entry : m.entrySet()) {
+            String key = entry.getKey();
+            visible(entry.getValue(), 2048);
+            String value = (String) entry.getValue();
+            require(key.equals("about") || !value.contains("\n"));
+            switch (key) {
+                case "picture": case "banner": case "website":
+                    require(value.matches("https://[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+(/[A-Za-z0-9_./?&=%+~:#@!,-]*)?"));
+                    require(java.net.URI.create(value).getUserInfo() == null);
+                    break;
+                case "nip05":
+                    require(value.length() <= 254 && value.matches("[a-z0-9._-]+@[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+"));
+                    break;
+                case "about": break;
+                case "name": case "display_name": case "pronouns": visible(value, 128); break;
+                default: throw new IllegalArgumentException();
+            }
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Object tag : tags) {
+            List<Object> parts = Json.arr(tag);
+            require(parts.size() >= 2);
+            String key = (String) parts.get(0);
+            if ("client".equals(key)) {
+                require(parts.size() <= 3);
+            } else if ("imeta".equals(key)) {
+                String image = null;
+                java.util.Set<String> attrs = new java.util.HashSet<>();
+                for (int i = 1; i < parts.size(); i++) {
+                    String[] pair = ((String) parts.get(i)).split(" ", 2);
+                    require(pair.length == 2 && !pair[1].isEmpty() && attrs.add(pair[0]));
+                    require(pair[0].matches("url|m|x|dim|size|blurhash|alt"));
+                    if ("url".equals(pair[0])) image = pair[1];
+                }
+                require(image != null && (image.equals(m.get("picture")) || image.equals(m.get("banner"))));
+                key += image;
+            } else {
+                require(parts.size() == 2 && parts.get(1).equals(m.get(key)));
+            }
+            require(seen.add(key));
+        }
+    }
+
     /** Validate before preview and again immediately before signing. */
     public static Map<String,Object> parse(String raw, String hex, long now) throws GeneralSecurityException {
         require(raw.length() <= 16384 && raw.getBytes(StandardCharsets.UTF_8).length <= 16384);
         Map<String,Object> event = Json.obj(Json.parse(raw, true));
-        require(event != null && Long.valueOf(1).equals(event.get("kind")) && event.get("created_at") instanceof Long);
+        require(event != null && (Long.valueOf(0).equals(event.get("kind")) || Long.valueOf(1).equals(event.get("kind"))) && event.get("created_at") instanceof Long);
         long created = (Long) event.get("created_at");
         require(created >= now - 300 && created <= now + 30);
         visible(event.get("content"), 4096);
@@ -170,6 +216,7 @@ public final class Nostr {
             require(parts != null && !parts.isEmpty() && parts.size() <= 8);
             for (Object part : parts) visible(part, 512);
         }
+        if (Long.valueOf(0).equals(event.get("kind"))) profile((String) event.get("content"), tags);
         if (event.containsKey("sig")) require("".equals(event.remove("sig")));
         if (event.containsKey("id")) require(Crypto.hex(digest(event, hex)).equals(event.remove("id")));
         require(event.size() == 4 || event.size() == 5 && hex.equals(event.get("pubkey")));
@@ -180,7 +227,7 @@ public final class Nostr {
     /** JSON.stringify for NIP-01 must not apply the vault's HTML escaping. */
     private static byte[] digest(Map<String,Object> event, String hex) throws GeneralSecurityException {
         StringBuilder b = new StringBuilder();
-        Json.canonical(b, Arrays.asList(0, hex, event.get("created_at"), 1, event.get("tags"), event.get("content")));
+        Json.canonical(b, Arrays.asList(0, hex, event.get("created_at"), event.get("kind"), event.get("tags"), event.get("content")));
         return hash(b.toString());
     }
 
