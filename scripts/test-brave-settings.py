@@ -43,9 +43,10 @@ def setup(browser, version, deny=False):
 
 def load(manager, folder):
     manager.bring_to_front()
-    manager.goto('brave://extensions/')
+    if manager.url=='about:blank': manager.goto('brave://extensions/')
     dev=manager.locator('extensions-toolbar #devMode')
-    if dev.get_attribute('aria-pressed')!='true' and dev.get_attribute('aria-checked')!='true':
+    dev.wait_for()
+    if not manager.locator('extensions-toolbar #loadUnpacked').is_visible():
         dev.click()
     from extension_picker import pick
     pick(manager, 'extension' if folder == managed else 'legacy')

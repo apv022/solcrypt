@@ -155,10 +155,10 @@ cannot perform setup. The updater has its own extension-only native host.
 On Arch, use an isolated OS account, disposable Brave profile and test Sol vault.
 1. Load 0.3.7, record its ID and a harmless extension storage preference. Check
    a dummy login and NIP-07 with a local HTTPS test client. Keep the extension.
-2. Install signed 0.3.8 locally, run browser-setup brave and load the current
+2. Install signed 0.3.10 locally, use Settings → Browser extension → Install or update, confirm and load the current
    directory once. Confirm the same ID and preference. Test connection.
-3. With the next verified build, check from Options, cancel the desktop prompt,
-   verify no change, then approve. Verify reload, ID, storage, fill, login save,
+3. With the next verified build, check from Settings, cancel the desktop prompt,
+   verify no change, then approve and click Reload in Brave. Verify reload, ID, storage, fill, login save,
    owner-approved NIP-07 and revocation after refreshing the page.
 4. Confirm browser-rollback and reload. Try a changed file in a disposable copy
    and confirm refusal. Verify a policy-managed browser cannot be enrolled

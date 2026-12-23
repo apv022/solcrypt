@@ -176,7 +176,7 @@ function drawSettings(focus) {
           <small id="desktop-status" role="status"></small>
           <div id="desktop-result" hidden>
             <p>Open <code id="desktop-page"></code> and enable Developer mode if your browser allows it.</p>
-            <p><b>First setup or moving an existing copy</b> · Keep it installed. Choose Load unpacked and select this folder. In the folder picker, press Ctrl+L and paste the path.</p>
+            <p><b>First setup or moving an existing copy</b> · Keep it installed. Choose Load unpacked and select this folder. In Home, press Ctrl+H to show hidden folders. Open .solcrypt-extension, select current and click Open.</p>
             <code id="desktop-path"></code>
             <button type="button" data-s="copy-folder">Copy folder path</button>
             <p><b>Already using this folder?</b> Click Reload on the SolCrypt extension card. Check the version and use Extension options → Test connection.</p>

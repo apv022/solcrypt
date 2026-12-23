@@ -134,8 +134,8 @@ master password once Sol has synced the `keys` feed. To build for another platfo
 Open the local signed app and choose Settings → Browser extension → Install
 or update extension. Confirm your master password and the Zenity or KDialog
 prompt. Copy the folder path. In Brave open `brave://extensions`, enable
-Developer mode if allowed, select Load unpacked, press Ctrl+L and paste the
-path. Keep your existing extension installed. For subsequent updates press
+Developer mode if allowed, select Load unpacked, then in Home press Ctrl+H to show hidden folders.
+Open .solcrypt-extension, select current and click Open. Keep your existing extension installed. For subsequent updates press
 Reload on its card after preparing the new version in Settings. Verify the
 version and Test connection. No ZIP or terminal is required. Remote sessions,
 custom profile locations, conflicting registrations and headless hosts are
