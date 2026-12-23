@@ -308,3 +308,4 @@ Existing backup pickers remain user-directed. No stored passphrase or folder acc
   Settings alongside the Chromium Options suite. Verify native connection,
   saved storage, denied operations, replay, lock and origin restrictions.
 - Keep the manual fallback. No remote installs, profile scanning or policy changes.
+- Include valid desktop action fields in the all-actions peer denial regression.
