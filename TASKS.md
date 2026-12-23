@@ -272,3 +272,4 @@ with a disposable identity before relying on device interoperability.
   Arch/Brave steps in extension/README.md before claiming device compatibility.
 - Retain the CRX public identity. No store, self-hosted CRX or Firefox signing change.
 - Installed Chrome test uses DOM locators under the existing MV3 content security policy.
+- Compare browser and direct updater status on a failed synthetic check without logging receipt data.

@@ -247,7 +247,7 @@ func confirm(from, to string) bool {
 }
 
 // Chrome opens a fresh process for each direct Options request. One small
-// canonical frame, no vault, Sol client, arbitrary arguments or shell.
+// fixed-length array, no vault, Sol client, arbitrary arguments or shell.
 func serveUpdate(in io.Reader, out io.Writer, root, v string, f files, ask func(string, string) bool) error {
 	var size uint32
 	if binary.Read(in, binary.LittleEndian, &size) != nil || size > 512 {
@@ -257,12 +257,11 @@ func serveUpdate(in io.Reader, out io.Writer, root, v string, f files, ask func(
 	if _, err := io.ReadFull(in, b); err != nil {
 		return refused
 	}
-	var q [4]string
-	if json.Unmarshal(b, &q) != nil {
+	var q []string
+	if json.Unmarshal(b, &q) != nil || len(q) != 4 {
 		return refused
 	}
-	canonical, _ := json.Marshal(q)
-	if !bytes.Equal(canonical, b) || q[3] != v && q[3] != "" {
+	if q[3] != v && q[3] != "" {
 		return refused
 	}
 	current := filepath.Join(root, "current")

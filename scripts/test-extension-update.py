@@ -57,7 +57,23 @@ def check(page, expected):
     page.locator('#check-update:enabled').wait_for()
     status = page.inner_text('#update-status')
     print(status, flush=True)
-    assert expected in status
+    if expected not in status:
+        import struct
+        meta=json.loads((ext/'solcrypt-managed.json').read_text())
+        print('Extra entries', [x.name for x in ext.rglob('*') if x.is_file() and
+              str(x.relative_to(ext)) not in meta['Hashes'] and x.name!='solcrypt-managed.json'])
+        print('Browser probe',observe(page, """(async()=>{
+          try {
+            const m=await (await fetch(chrome.runtime.getURL('solcrypt-managed.json'))).json();
+            const v=chrome.runtime.getManifest().version;
+            if(m.Version!==v) return 'version mismatch';
+            return (await chrome.runtime.sendNativeMessage('app.solcrypt.update',['check',m.Token,v,''])).status;
+          } catch(e) {return e.message.slice(0,90)}
+        })()"""))
+        data=json.dumps(['check',meta['Token'],meta['Version'],''],separators=(',',':')).encode()
+        result=subprocess.run([str(app),url.split('options/')[0]], input=struct.pack('<I',len(data))+data,stdout=subprocess.PIPE)
+        print('Direct status',result.returncode,len(result.stdout))
+        raise AssertionError('Unexpected update status')
 
 def answer(page, keys):
     page.click('#apply-update')
