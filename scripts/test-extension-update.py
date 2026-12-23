@@ -44,7 +44,17 @@ def observe(page, expression):
 
 def options():
     page = browser.new_page()
-    page.goto(url)
+    for _ in range(12):
+        try:
+            page.goto(url)
+            break
+        except Exception as err:
+            if 'ERR_BLOCKED_BY_CLIENT' not in str(err):
+                raise
+            page.wait_for_timeout(500)
+    else:
+        print('Extension state',manager.locator('extensions-item').all_inner_texts(),flush=True)
+        raise AssertionError('Browser did not activate extension')
     page.bring_to_front()
     page.click('#test')
     page.locator('#dot.ok, #dot.bad, #dot.warn').wait_for()
@@ -86,9 +96,26 @@ def answer(page, keys):
 with sync_playwright() as pw:
     browser = pw.chromium.launch_persistent_context(str(profile),
         executable_path=os.environ['UPDATE_CHROME'], headless=False,
-        ignore_default_args=['--disable-extensions'],
-        args=['--disable-extensions-except='+str(ext),'--load-extension='+str(ext)])
+        ignore_default_args=['--disable-extensions'])
     browser.set_default_timeout(15000)
+    # Exercise the real Load unpacked UI in this empty profile. An extension
+    # injected with --load-extension has different browser reload semantics.
+    manager=browser.new_page()
+    manager.goto('chrome://extensions/')
+    dev=manager.locator('extensions-toolbar #devMode')
+    if dev.get_attribute('aria-pressed') != 'true' and dev.get_attribute('aria-checked') != 'true':
+        dev.click()
+    manager.locator('extensions-toolbar #loadUnpacked').click(no_wait_after=True)
+    manager.wait_for_timeout(1400)
+    def key(*keys):
+        subprocess.run(['xdotool','key',*keys],check=True)
+        manager.wait_for_timeout(500)
+    key('ctrl+l')
+    subprocess.run(['xdotool','type','--delay','4',str(ext)],check=True)
+    key('Return')
+    if not manager.locator('extensions-item').count():
+        key('Return')
+    print('Load unpacked',manager.locator('extensions-item').all_inner_texts(),flush=True)
     # Intercept the synthetic form locally. No test credential may leave the fixture.
     browser.route('https://**/*', lambda route: route.fulfill(content_type='text/html',
         body='<form><input autocomplete="username"><input type="password" autocomplete="current-password"></form>')
@@ -106,6 +133,8 @@ with sync_playwright() as pw:
     p.bring_to_front()
     check(p,'offers 0.3.1')
     answer(p,['Right','Return'])
+    manager.wait_for_timeout(1200)
+    print('After approval',manager.locator('extensions-item').all_inner_texts(),flush=True)
     assert json.loads((ext/'manifest.json').read_text())['version']=='0.3.1'
     p=options()
     check(p,'Up to date')

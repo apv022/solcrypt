@@ -274,3 +274,4 @@ with a disposable identity before relying on device interoperability.
 - Installed Chrome test uses DOM locators under the existing MV3 content security policy.
 - Compare browser and direct updater status on a failed synthetic check without logging receipt data.
 - Chromium native messaging requires an object envelope. Keep a single strict field and ordered four-string payload.
+- Exercise browser Load unpacked through the visible developer controls in the disposable profile. Check activation after runtime.reload.
