@@ -118,15 +118,29 @@ with sync_playwright() as pw:
     def key(*keys):
         subprocess.run(['xdotool','key',*keys],check=True)
         manager.wait_for_timeout(500)
-    key('ctrl+l','ctrl+a')
-    subprocess.run(['xdotool','type','--delay','4',str(ext)],check=True)
-    key('Return')
+    # GTK asynchronous completion can interfere with typing paths one key
+    # at a time. Use the disposable X clipboard and the visible Select button.
+    subprocess.run(['xclip','-selection','clipboard'], input=str(ext).encode(),check=True)
+    key('ctrl+l')
+    key('ctrl+a','ctrl+v')
     manager.wait_for_timeout(800)
-    for accept in ('alt+o','alt+s','Return'):
-        if manager.locator('extensions-item').count() or 'Extensions -' in dialog():
+    key('Return')
+    for _ in range(2):
+        manager.wait_for_timeout(900)
+        if manager.locator('extensions-item').count() or 'Select the extension directory' not in dialog():
             break
-        key(accept)
-    manager.wait_for_timeout(1000)
+        active=subprocess.check_output(['xdotool','getactivewindow']).decode().strip()
+        image=subprocess.check_output(['import','-window',active,'png:-'])
+        words=subprocess.check_output(['tesseract','stdin','stdout','tsv'],input=image).decode().splitlines()
+        labels=[line.split('\t') for line in words if len(line.split('\t'))==12 and line.split('\t')[11]]
+        print('Disposable picker labels',[row[11] for row in labels][:55],flush=True)
+        buttons=[r for r in labels if r[11].lower() in ('open','select','choose','ok')]
+        if not buttons:
+            key('Return')
+            continue
+        x,y,w,h=map(int,buttons[-1][6:10])
+        subprocess.run(['xdotool','mousemove','--window',active,str(x+w//2),str(y+h//2),'click','1'],check=True)
+    manager.wait_for_timeout(1100)
     if not manager.locator('extensions-item').count():
         print('Picker state',manager.locator('extensions-load-error').all_inner_texts(),flush=True)
         dialog()
