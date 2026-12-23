@@ -10,7 +10,7 @@
 # directory (HOME included) that is removed at the end; KEEP=1 keeps it. Exits non-zero on the
 # first failed check. Prints no secrets other than the throwaway test values it made up.
 set -euo pipefail
-unset SOL_API SOL_APP_TOKEN SOL_TOKEN
+unset SOL_API SOL_APP_TOKEN SOL_TOKEN SOL_AGENT_KEY XDG_DATA_HOME XDG_CONFIG_HOME
 
 SOL_BIN=${1:-${SOL_BIN:-}}
 [ -n "$SOL_BIN" ] && [ -x "$SOL_BIN" ] || { echo "usage: SOL_BIN=/path/to/sol $0" >&2; exit 2; }
@@ -136,6 +136,53 @@ EOF
 has '"id":0,"ok":true'; has E2E-pass-2; has 'not allowed through the browser extension'
 ok "native host: match, fill, refusal"
 
+echo "== Nostr signer over the native host"
+SOL_BIN="$SOL_BIN" python3 - "$T/solcrypt-native" <<'PYTEST'
+import json, os, secrets, struct, subprocess, sys, time
+
+def owner(op, **kwargs):
+    body = dict(op=op, password="e2e master password 2", **kwargs)
+    result = subprocess.run([os.environ["SOL_BIN"], "do", "solcrypt.nostr", "--args", "-", "--json"],
+                            input=json.dumps(body).encode(), stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, check=True, timeout=30)
+    return json.loads(result.stdout)
+
+def request(method, event=""):
+    args = dict(origin="https://dummy.example", id=secrets.token_hex(16), method=method, event=event)
+    frame = json.dumps(dict(id=1, action="solcrypt.nostr_request", args=args)).encode()
+    host.stdin.write(struct.pack("=I", len(frame)) + frame)
+    host.stdin.flush()
+
+def reply():
+    n = struct.unpack("=I", host.stdout.read(4))[0]
+    return json.loads(host.stdout.read(n))
+
+def pending():
+    for _ in range(40):
+        current = owner("review")["Pending"]
+        if current:
+            return current["Token"]
+        time.sleep(.25)
+    raise RuntimeError("No pending signer request")
+
+key = owner("create")["Hex"]
+with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as host:
+    request("get_public_key")
+    owner("approve", token=pending(), key=key)
+    assert reply()["result"] == key
+    request("sign_event", json.dumps(dict(kind=1, created_at=int(time.time()), tags=[], content="E2E-Nostr-note")))
+    owner("approve", token=pending(), key=key)
+    signed = reply()["result"]
+    assert signed["pubkey"] == key and len(signed["sig"]) == 128 and signed["content"] == "E2E-Nostr-note"
+    request("get_public_key")
+    pending()
+    owner("revoke", client="https://dummy.example")
+    assert not reply()["ok"]
+    request("get_public_key")
+    assert not reply()["ok"]
+PYTEST
+ok "Nostr public key, signature and revocation over native messaging"
+
 echo "== the UI is served through the daemon"
 want 0 curl -fsS --noproxy '*' "http://solcrypt.localhost:$PA/"; has '<title>SolCrypt</title>'
 ok "UI at solcrypt.localhost:$PA"
@@ -152,7 +199,7 @@ want 0 sol do solcrypt.unlock --args - --json <<<"{\"password\":\"$PW2\"}"
 ok "/lockstate pushes the lock through Sol's UI proxy as it happens"
 
 echo "== feeds hold ciphertext only"
-for s in E2E-pass-1 E2E-pass-2 E2E-pass-3 E2E-note-secret E2E-seed-words 4111111111111111 GitHub "$PW" "$PW2"; do
+for s in E2E-Nostr-note E2E-pass-1 E2E-pass-2 E2E-pass-3 E2E-note-secret E2E-seed-words 4111111111111111 GitHub "$PW" "$PW2"; do
 	if grep -rlaF --exclude-dir=apps -- "$s" "$T/nodeA" "$T/A.log"; then die "plaintext in A's data or log"; fi
 done
 ok "no plaintext in A's data directory (apps/ holds the binary) or log"

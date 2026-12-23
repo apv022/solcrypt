@@ -251,3 +251,7 @@ CI uses the same hosted Android SDK and D8 as Signed Latest after Maven Central 
   Reject stale-session revocation. Count Unicode code points in both backup passphrase checks.
 - [ ] Check the real daemon on a host with Unix socket support. This isolated computer
   denies socket(AF_UNIX). The native host passed with a local test CLI in its place.
+
+The CI daemon step builds Sol from the go.mod pin, starts two disposable homes and
+exercises native Nostr public key, signing, in-flight cancellation and subsequent block.
+The test uses no release credentials. Keep installed browser/device checks separate.

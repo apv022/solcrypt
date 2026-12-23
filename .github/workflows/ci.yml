@@ -29,3 +29,11 @@ jobs:
         run: |
           android/test.sh
           android/build.sh
+      - name: Disposable Sol devices and native signer
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          sdk=$(go list -m -f '{{.Dir}}' github.com/apv022/sol)
+          test -n "$sdk"
+          (cd "$sdk" && go build -mod=readonly -o "$RUNNER_TEMP/sol" ./cmd/sol)
+          scripts/e2e-real-sol.sh "$RUNNER_TEMP/sol"
