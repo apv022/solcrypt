@@ -47,18 +47,8 @@ def load(manager, folder):
     dev=manager.locator('extensions-toolbar #devMode')
     if dev.get_attribute('aria-pressed')!='true' and dev.get_attribute('aria-checked')!='true':
         dev.click()
-    manager.locator('extensions-toolbar #loadUnpacked').click(no_wait_after=True)
-    manager.wait_for_timeout(1600)
-    def key(*args):
-        subprocess.run(['xdotool',*args],check=True)
-        manager.wait_for_timeout(600)
-    key('key','ctrl+l')
-    key('type','--delay','15',str(folder))
-    key('key','Return')
-    if 'Select the extension directory' in subprocess.check_output(['xdotool','getactivewindow','getwindowname']).decode():
-        key('key','alt+o')
-    manager.wait_for_timeout(1400)
-    print('Extension manager',manager.locator('extensions-item').all_inner_texts(),flush=True)
+    from extension_picker import pick
+    pick(manager, 'extension' if folder == managed else 'legacy')
     assert manager.locator('extensions-item').filter(has_text='SolCrypt').count()==1
 
 def verify(browser, version, seed=False):
@@ -90,7 +80,7 @@ with sync_playwright() as pw:
     verify(b,'0.3.0',True)
     print('PASS Brave Settings first install and denial',flush=True)
     b.close()
-    old=home/'old-extension'
+    old=home/'Legacy/current'
     shutil.copytree(managed,old,ignore=shutil.ignore_patterns('solcrypt-managed.json'))
     b=launch(home/'adopt-profile')
     manager=b.new_page()
