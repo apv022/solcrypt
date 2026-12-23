@@ -14,6 +14,7 @@ import (
 	"github.com/apv022/solcrypt"
 )
 
+var prepare func(context.Context, string, func() bool) (string, error)
 var desktop func([]string) error
 
 func main() {
@@ -32,7 +33,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	// Logs carry no secrets: the app never passes vault content or request bodies to Logf.
-	app := solcrypt.New(api, solcrypt.Config{Logf: log.Printf})
+	app := solcrypt.New(api, solcrypt.Config{Logf: log.Printf, Desktop: prepare})
 	if err := app.Run(ctx); err != nil {
 		log.Fatal(err)
 	}

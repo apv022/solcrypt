@@ -819,7 +819,7 @@ func TestManifestMatchesDesign(t *testing.T) {
 			t.Errorf("%s changes the vault but agents need no approval", s.Name)
 		}
 	}
-	if len(m.Actions) != 26 {
+	if len(m.Actions) != 27 {
 		t.Fatalf("%d actions", len(m.Actions))
 	}
 }

@@ -17,17 +17,18 @@ func TestManifestMarksSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	secretArgs := map[string][]string{
-		"solcrypt.nostr":           {"password", "passphrase", "backup", "key", "token", "client"},
-		"solcrypt.nostr_request":   {"origin", "event", "id"},
-		"solcrypt.setup":           {"password"},
-		"solcrypt.unlock":          {"password"},
-		"solcrypt.change_password": {"old", "new"},
-		"solcrypt.recover":         {"password", "keyring"},
-		"solcrypt.export":          {"password"},
-		"solcrypt.import":          {"data", "password"},
-		"solcrypt.save_login":      {"pass"},
-		"solcrypt.add":             {"pass", "totp", "notes", "fields", "seed", "privkey", "passphrase", "number", "cvv", "history"},
-		"solcrypt.update":          {"pass", "totp", "notes", "fields", "seed", "privkey", "passphrase", "number", "cvv", "history"},
+		"solcrypt.desktop_extension": {"ticket", "password"},
+		"solcrypt.nostr":             {"password", "passphrase", "backup", "key", "token", "client"},
+		"solcrypt.nostr_request":     {"origin", "event", "id"},
+		"solcrypt.setup":             {"password"},
+		"solcrypt.unlock":            {"password"},
+		"solcrypt.change_password":   {"old", "new"},
+		"solcrypt.recover":           {"password", "keyring"},
+		"solcrypt.export":            {"password"},
+		"solcrypt.import":            {"data", "password"},
+		"solcrypt.save_login":        {"pass"},
+		"solcrypt.add":               {"pass", "totp", "notes", "fields", "seed", "privkey", "passphrase", "number", "cvv", "history"},
+		"solcrypt.update":            {"pass", "totp", "notes", "fields", "seed", "privkey", "passphrase", "number", "cvv", "history"},
 	}
 	for name, keys := range secretArgs {
 		a, ok := m.Action(name)
@@ -44,7 +45,7 @@ func TestManifestMarksSecrets(t *testing.T) {
 			t.Errorf("%s: a secret survives redaction: %s", name, red)
 		}
 	}
-	for _, name := range []string{"solcrypt.nostr", "solcrypt.nostr_request", "solcrypt.get", "solcrypt.fill", "solcrypt.totp", "solcrypt.export", "solcrypt.generate"} {
+	for _, name := range []string{"solcrypt.desktop_extension", "solcrypt.nostr", "solcrypt.nostr_request", "solcrypt.get", "solcrypt.fill", "solcrypt.totp", "solcrypt.export", "solcrypt.generate"} {
 		if a, _ := m.Action(name); !a.OutputSecret {
 			t.Errorf("%s: output not marked output_secret", name)
 		}

@@ -548,3 +548,16 @@ by a separate review of kind 10011 with empty content and either no tags or only
 next valid signing request to the same Amethyst package and certificate, public key and unlock
 epoch. Require fresh approval, warning that publishing can clear all existing
 social proofs. Never sign populated claims. The desktop signer has no exception.
+
+### Local Settings extension preparation
+
+The signed desktop package is the trust root. A cookie-free POST on the exact
+SolCrypt localhost origin relies on Sol's same-OS-user gate. Reject peer
+origins, cookies, missing browser metadata and cross-origin requests. The
+resulting short-lived ticket binds the action to the current unlock epoch.
+Require local owner and device, fresh master-password verification and a
+separate default-cancel desktop dialog. Neither the action nor a page supplies
+a path, executable, URL, archive or version. The existing local helper checks
+Sol status before registering. Keep daemon tokens out of child environments.
+The desktop and installed app must be trusted. A compromised OS user is out
+of scope. Browser installation and reload remain browser-controlled.

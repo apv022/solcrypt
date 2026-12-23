@@ -354,7 +354,8 @@ test('settings: browser setup only downloads checked bytes and never registers a
     a.$('[data-view="settings"]').click();
     const guide = await until(() => a.$('.browser-setup'), 'browser setup');
     guide.querySelector('summary').click();
-    assert.ok(guide.open);
+    assert.ok(guide.querySelector('.manual-setup').open);
+    assert.ok(a.$('[data-s=desktop]').disabled);
     assert.ok(guide.textContent.includes('Load unpacked'));
     assert.ok(guide.textContent.includes('Never run this on the vault server'));
     assert.ok(a.$('#ext-register').textContent.endsWith('register brave'));
