@@ -8,12 +8,19 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
-import static fr.acinq.secp256k1.Secp256k1CFunctions.*;
+import java.math.BigInteger;
+import java.security.SecureRandom;
+import org.bouncycastle.crypto.generators.ECKeyPairGenerator;
+import org.bouncycastle.crypto.params.ECKeyGenerationParameters;
+import org.bouncycastle.crypto.params.ECPrivateKeyParameters;
+import org.bouncycastle.crypto.params.ECPublicKeyParameters;
+import org.bouncycastle.crypto.signers.BIP340Signer;
+import org.bouncycastle.math.ec.FixedPointCombMultiplier;
+import org.bouncycastle.util.BigIntegers;
 
 /** NIP-55 foreground operations only. Secret bytes never enter an Item or an Intent. */
 public final class Nostr {
     private Nostr() {}
-    private static final long CTX = secp256k1_context_create(769);
 
     private static String url(byte[] bytes) {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -31,16 +38,39 @@ public final class Nostr {
         return vault.signerOp("b." + url(hash(client)), client);
     }
 
+    private static ECPrivateKeyParameters privateKey(byte[] key) {
+        require(key.length == 32);
+        return new ECPrivateKeyParameters(new BigInteger(1, key), BIP340Signer.getDomain());
+    }
+
     private static byte[] pub(byte[] key) {
-        return Arrays.copyOfRange(secp256k1_ec_pubkey_create(CTX, key), 1, 33);
+        ECPrivateKeyParameters k = privateKey(key);
+        try {
+            return new FixedPointCombMultiplier().multiply(k.getParameters().getG(), k.getD())
+                .normalize().getAffineXCoord().getEncoded();
+        } finally {
+            k.destroy();
+        }
+    }
+
+    private static byte[] generate() {
+        ECKeyPairGenerator generator = new ECKeyPairGenerator();
+        generator.init(new ECKeyGenerationParameters(BIP340Signer.getDomain(), new SecureRandom()));
+        ECPrivateKeyParameters k = (ECPrivateKeyParameters) generator.generateKeyPair().getPrivate();
+        try {
+            return BigIntegers.asUnsignedByteArray(32, k.getD());
+        } finally {
+            k.destroy();
+        }
     }
 
     /** Returns an inner ciphertext for the existing encrypted vault feed. */
     public static MapOp create(Session session) throws GeneralSecurityException {
         byte[] vk = session.keyCopy();
         if (vk == null) throw new GeneralSecurityException();
-        byte[] secret = Crypto.random(32);
+        byte[] secret = null;
         try {
+            secret = generate();
             return wrap(session, vk, secret);
         } finally {
             Crypto.wipe(vk);
@@ -49,7 +79,6 @@ public final class Nostr {
     }
 
     private static MapOp wrap(Session session, byte[] vk, byte[] secret) throws GeneralSecurityException {
-        if (secp256k1_ec_seckey_verify(CTX, secret) != 1) throw new GeneralSecurityException();
         byte[] pub = pub(secret);
         byte[] nonce = Crypto.random(12);
         byte[] blob = Crypto.seal(vk, nonce, secret, "solcrypt/nostr/v1/" + Crypto.hex(pub));
@@ -160,8 +189,21 @@ public final class Nostr {
         byte[] id = digest(event, hex);
         byte[] secret = read(session, hex);
         try {
-            byte[] sig = secp256k1_schnorrsig_sign(CTX, id, secret, Crypto.random(32));
-            require(secp256k1_schnorrsig_verify(CTX, sig, id, Crypto.unhex(hex)) == 1);
+            BIP340Signer signer = new BIP340Signer();
+            ECPrivateKeyParameters k = privateKey(secret);
+            byte[] sig;
+            try {
+                signer.init(true, k);
+                signer.update(id, 0, id.length);
+                sig = signer.generateSignature();
+            } finally {
+                k.destroy();
+            }
+            ECPublicKeyParameters pub = BIP340Signer.decodePublicKey(Crypto.unhex(hex));
+            require(pub != null);
+            signer.init(false, pub);
+            signer.update(id, 0, id.length);
+            require(signer.verifySignature(sig));
             event.put("id", Crypto.hex(id));
             event.put("sig", Crypto.hex(sig));
             return Json.write(event);

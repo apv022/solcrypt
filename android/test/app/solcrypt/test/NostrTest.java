@@ -5,19 +5,45 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import static fr.acinq.secp256k1.Secp256k1CFunctions.*;
+import java.math.BigInteger;
+import org.bouncycastle.crypto.params.ECPrivateKeyParameters;
+import org.bouncycastle.crypto.params.ECPublicKeyParameters;
+import org.bouncycastle.crypto.params.ParametersWithRandom;
+import org.bouncycastle.crypto.prng.FixedSecureRandom;
+import org.bouncycastle.crypto.signers.BIP340Signer;
 
 final class NostrTest {
     static void register(String root) {
+        T.test("All official BIP340 signing and verification vectors", () -> {
+            List<String> rows = Files.readAllLines(Paths.get(root, "testdata/bip340.csv"));
+            T.check(rows.size() == 19, "vector count");
+            for (String row : rows) {
+                String[] f = row.split(",");
+                byte[] msg = Crypto.unhex(f[4]), sig = Crypto.unhex(f[5]);
+                BIP340Signer signer = new BIP340Signer();
+                if (!f[1].isEmpty()) {
+                    ECPrivateKeyParameters k = new ECPrivateKeyParameters(new BigInteger(f[1], 16), BIP340Signer.getDomain());
+                    signer.init(true, new ParametersWithRandom(k, new FixedSecureRandom(Crypto.unhex(f[3]))));
+                    signer.update(msg, 0, msg.length);
+                    T.check(Arrays.equals(sig, signer.generateSignature()), "sign " + f[0]);
+                    k.destroy();
+                }
+                ECPublicKeyParameters pub = BIP340Signer.decodePublicKey(Crypto.unhex(f[2]));
+                boolean valid = false;
+                if (pub != null) {
+                    signer.init(false, pub);
+                    signer.update(msg, 0, msg.length);
+                    valid = signer.verifySignature(sig);
+                }
+                T.check(valid == Boolean.parseBoolean(f[6]), "verify " + f[0]);
+            }
+        });
         T.test("Nostr shared BIP340, NIP-19, encrypted key and Quartz request", () -> {
             Map<String,Object> v = Json.obj(Json.parse(new String(Files.readAllBytes(Paths.get(root, "testdata/nostr.json")), StandardCharsets.UTF_8)));
-            long ctx = secp256k1_context_create(769);
             byte[] key = new byte[32];
             key[31] = 3;
             String pub = (String) v.get("pub");
             T.check(Nostr.npub(pub).equals(v.get("npub")), "npub");
-            byte[] sig = secp256k1_schnorrsig_sign(ctx, new byte[32], key, new byte[32]);
-            T.check(Crypto.hex(sig).equals(v.get("sig")), "BIP340");
             T.check(Arrays.equals(key, Crypto.open(new byte[32], new byte[12], Crypto.unb64((String)v.get("sealed")), "solcrypt/nostr/v1/" + pub)), "envelope");
             String raw = Json.write(Json.map("kind", 1, "created_at", 1000, "tags", Arrays.asList(Arrays.asList("t","dummy")),
                 "content", "<&> ☀", "id", v.get("id"), "pubkey", pub, "sig", ""));
@@ -35,6 +61,7 @@ final class NostrTest {
             String note = "{\"kind\":1,\"content\":\"#test %25\",\"tags\":[],\"created_at\":1000}";
             String signed = Nostr.sign(s, pub, note, 1000);
             T.check(signed.contains(pub), "signed");
+            T.check(!signed.equals(Nostr.sign(s, pub, note, 1000)), "fresh signing randomness");
             T.throwsA(IllegalArgumentException.class, () -> Nostr.backup(s, pub, "🌿🌿🌿🌿🌿🌿"), "short Unicode passphrase");
             String backup = Nostr.backup(s, pub, "second disposable");
             Session other = new Session(new Clock("secondary"));
