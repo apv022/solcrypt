@@ -22,7 +22,12 @@ public final class Json {
 
     /** Parses one JSON value; trailing non-space input is an error. */
     public static Object parse(String s) {
+        return parse(s, false);
+    }
+
+    static Object parse(String s, boolean strict) {
         Parser p = new Parser(s);
+        p.strict = strict;
         p.ws();
         Object v = p.value(0);
         p.ws();
@@ -97,6 +102,10 @@ public final class Json {
 
     /** Appends s as a JSON string literal, escaped like Go's encoding/json. */
     public static void quote(StringBuilder b, String s) {
+        quote(b, s, true);
+    }
+
+    private static void quote(StringBuilder b, String s, boolean html) {
         b.append('"');
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
@@ -107,7 +116,7 @@ public final class Json {
                 case '\r': b.append("\\r"); break;
                 case '\t': b.append("\\t"); break;
                 default:
-                    if (c < 0x20 || c == '<' || c == '>' || c == '&' || c == ' ' || c == ' ') {
+                    if (c < 0x20 || html && (c == '<' || c == '>' || c == '&') || c == ' ' || c == ' ') {
                         b.append("\\u00").append(HEX[(c >> 4) & 0xf]).append(HEX[c & 0xf]);
                         if (c >= 0x100) { // U+2028/9: redo with all four digits
                             b.setLength(b.length() - 6);
@@ -127,6 +136,24 @@ public final class Json {
             }
         }
         b.append('"');
+    }
+
+    // Only prevalidated NIP-01 arrays, numbers and strings reach this encoder.
+    static void canonical(StringBuilder b, Object value) {
+        if (value instanceof List) {
+            b.append('[');
+            boolean first = true;
+            for (Object item : (List<?>) value) {
+                if (!first) b.append(',');
+                canonical(b, item);
+                first = false;
+            }
+            b.append(']');
+        } else if (value instanceof String) {
+            quote(b, (String) value, false);
+        } else if (value instanceof Number) {
+            b.append(value);
+        } else throw new IllegalArgumentException();
     }
 
     // ---- typed helpers ----
@@ -176,6 +203,7 @@ public final class Json {
 
     private static final class Parser {
         final String s;
+        boolean strict;
         int i;
 
         Parser(String s) { this.s = s; }
@@ -191,7 +219,7 @@ public final class Json {
         }
 
         Object value(int depth) {
-            if (depth > 200) throw err();
+            if (depth > (strict ? 4 : 200)) throw err();
             if (i >= s.length()) throw err();
             char c = s.charAt(i);
             switch (c) {
@@ -225,6 +253,7 @@ public final class Json {
                 if (i >= s.length() || s.charAt(i) != ':') throw err();
                 i++;
                 ws();
+                if (strict && m.containsKey(k)) throw err();
                 m.put(k, value(depth + 1));
                 ws();
                 if (i >= s.length()) throw err();
@@ -307,6 +336,7 @@ public final class Json {
                 else break;
             }
             String t = s.substring(start, i);
+            if (strict && !t.matches("0|[1-9][0-9]{0,11}")) throw err();
             try {
                 if (!frac) return Long.parseLong(t);
                 return Double.parseDouble(t);

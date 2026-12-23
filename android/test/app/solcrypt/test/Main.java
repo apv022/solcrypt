@@ -5,6 +5,7 @@ public final class Main {
     public static void main(String[] args) throws Exception {
         String root = args.length > 0 ? args[0] : "..";
         JsonTest.register();
+        if (System.getProperty("os.name").equals("Linux")) NostrTest.register(root);
         CryptoTest.register(root);
         CrdtTest.register();
         TotpTest.register();

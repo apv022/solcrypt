@@ -273,6 +273,18 @@ chrome.alarms.onAlarm.addListener((a) => {
 // ---- messages -------------------------------------------------------------------------------
 
 async function onContent(m, sender) {
+  if (m.type === 'cs.nostr') {
+    const origin = new URL(sender.url).origin;
+    if (sender.frameId !== 0 || !sender.tab?.url || !origin.startsWith('https://') ||
+        new URL(sender.tab.url).origin !== origin || (sender.origin !== undefined && sender.origin !== origin))
+      throw new SolCryptError('forbidden', 'Top-level HTTPS required');
+    const result = await call('solcrypt.nostr_request', {
+      origin, id: m.id, method: m.method, event: m.event,
+    });
+    if (new URL((await chrome.tabs.get(sender.tab.id)).url).origin !== origin)
+      throw new SolCryptError('forbidden', 'Page changed');
+    return { result };
+  }
   switch (m.type) {
     case 'cs.state':
       if (frameAllowed(sender)) noteFrame(sender, m);

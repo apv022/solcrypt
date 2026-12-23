@@ -410,3 +410,95 @@ extension/               the browser extension
 android/                 the Android app
 testdata/vectors.json    crypto test vectors shared by Go and Java tests
 ```
+
+## Nostr signer review plan
+
+This review branch has two explicit APV exceptions to AGENTS.md. Use an isolated PR and
+pinned cryptography packages. Preserve the existing runtime, feeds and vault format.
+
+1. Local human only (Self, same device and person, no Agent). Require the current master
+   password for changes, backup and each approval. Store each independent identity under
+   s.nk.<base64url x-only pubkey> as an additional AES-GCM envelope bound to its public
+   key inside the encrypted batch. No generic item, wallet, ordinary export or autofill path.
+   Restore a dedicated encrypted backup only. Never restore permissions.
+2. A client may queue one bounded immutable operation. Trust only browser sender metadata
+   for a top HTTPS document, Binder or Activity package plus signing certificate for Android,
+   or a verified 24133 author with a one-use pairing secret and separate transport key.
+   Every site (even after XSS) and relay is hostile. Never trust requested permissions,
+   client labels, relay URLs in events, callbacks, or page claims. Show the exact request in
+   owner UI. Start with public key and kind 1 only. No AUTH (22242), wallet, arbitrary hash,
+   private key, DM decryption or unknown operations. Never auto-approve on the provider.
+3. Invalidate pending work at lock, timeout, cancellation and revoke. Recheck after user
+   interaction. Persist per-principal blocks in encrypted settings, independent of local
+   sessions. Offline devices cannot see a revoke before sync. Logout ends a connection.
+   No local revoke can withdraw signatures, copied keys, or historical data.
+4. NIP-05 changes the domain's names entry to the new lowercase hex pubkey. Update profile
+   metadata separately. Followers must verify and follow the new key independently.
+   Root attestation (nostr-protocol/nips#116) and alternative discovery (#2405) are proposals.
+   Neither supplies general rotation of existing public-key identities.
+
+Sources reviewed (ideas only, no client source copied)
+- nostr-protocol/nips d3918715, 01/05/07/44/46/55
+- fiatjaf/nos2x 014493f9 extension/content-script.js and background.js, provider bridge.
+  Derive origin again in the background and never reuse a site-wide sign grant.
+- greenart7c3/Amber 08f6cd37 SignerProvider.kt and BunkerPermissionLookupTest.kt,
+  Binder caller attribution and relay-specific AUTH. Deny AUTH entirely here.
+- vitorpamplona/amethyst 9a17e6b9 AndroidLoggedInEffects.kt, foreground result launcher
+  dispatches to Quartz. Preserve request IDs and prefer interactive results.
+
+### Review build and limitations
+
+Open Settings → Nostr in an unlocked vault. Create generates a new independent key.
+Back up each key separately and store the passphrase separately from the file. The dedicated
+file uses the existing authenticated export wrapper over the bytes of "solcrypt/nostr/v1",
+one zero byte and the 32-byte scalar. It cannot be restored by ordinary item import.
+The inner identity value is standard base64 of nonce (12 bytes) followed by AES-GCM output
+using vk and AAD "solcrypt/nostr/v1/" plus lowercase hex pubkey. Blocks use s.nb. followed
+by unpadded base64url SHA-256 of the full client identifier. Blocks have no automatic expiry
+or unblocking action in this build. Revoke again on an independently restored vault.
+
+- NIP-07 uses window.nostr.getPublicKey and signEvent. Open Settings → Nostr → Review
+  for each operation. A pending request expires in 60 seconds. An OS administrator can
+  invoke the native request action directly with arbitrary claimed metadata. Browser origin
+  attribution relies on a trustworthy local host, browser and extension. No signer API
+  can establish the human intent of scripts on an XSS-compromised origin.
+- NIP-55 supports interactive Activity results. There is no background ContentProvider.
+  No saved permission, staged file or URL callback. Client code must fall back to intents.
+  Quartz 740df89a NostrSignerExternal.kt, SignRequest.kt, LoginResponse.kt and SignResponse.kt
+  use a hex public key, unsigned Event with id and empty sig, and verify the returned event.
+  Android uses package plus SHA-256 of the single PackageManager certificate. Test package
+  visibility, signer history and URI handling on physical phones before release.
+- NIP-46 uses one transport key and one paired client for up to ten minutes. The owner
+  explicitly starts the connection to wss://relay.nip46.com. This reveals network metadata
+  to the relay. Give the private link only to the intended app. Never post it. Check the
+  client key in Review before accepting connect. This grants get_public_key only.
+  ping, switch_relays and logout are supported. All note signatures need fresh approval.
+  Stop disconnects, Block also persists a refusal. Other RPCs fail closed. Pairing links
+  are shown before the relay confirms connectivity. Reopen Review to check the session.
+- Request ID replay memory is bounded and volatile. After a process restart the relay key
+  is gone and every interactive request needs fresh consent. Re-prompting for identical
+  content with a new ID remains possible. Never approve an unexpected request.
+  Approval release and revocation are serialized locally. A reply already passed to a
+  transport cannot be recalled. No claim of instant revocation across disconnected devices.
+- Limit to plain kind 1 notes with nonempty content up to 4096 UTF-8 bytes, 32 tags,
+  8 nonempty strings per tag and bounded clock skew. No message crypto API, delegated
+  signing, profile writes, zap or wallet methods, relay authentication or secret export.
+  Test fresh clients with dummy identities. Do not deploy to a live vault.
+
+### Dependency provenance
+
+Go modules are pinned in go.mod and go.sum. Only btcec/v2 and its BIP340 Schnorr API,
+btcutil/bech32, coder/websocket, and go-nostr/nip44 are imported directly. Reviewed the
+API use, size, nonce and decoding paths, not a cryptographic audit. NIP-44 v2 is used
+for transport only. Its Go API requires a hex transport secret string which cannot be
+zeroed deterministically. The session signing scalar is cleared on exit. Inspect dependency
+versions, native build provenance, release notices and memory lifetime before approval.
+
+Android uses the ACINQ secp256k1-kmp 0.26.0 JNI .so files, pinned by SHA-256 in android/secp.sh,
+without Kotlin, Gradle or wrappers. The five JNI declarations were adapted from
+src/jvmMain/java/fr/acinq/secp256k1/Secp256k1CFunctions.java (Apache-2.0, see LICENSE).
+Java implements the fixed npub wire encoding per BIP-173. Signing and key validation
+use libsecp256k1. Linux JVM tests use the matching JNI build. Go and Java verify
+testdata/nostr.json, derived from public BIP340 vector 0 and synthetic AES-GCM inputs.
+The NIP-44 test uses the first v2 valid encryption vector from go-nostr's nip44_test.go.
+Dependency notices are in design/licenses/nostr.txt. No upstream app code was vendored.

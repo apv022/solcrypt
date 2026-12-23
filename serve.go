@@ -22,6 +22,8 @@ func (a *App) buildHandler() http.Handler {
 	mux := http.NewServeMux()
 	act := sol.NewActions(a.manifest)
 	a.registerActions(act)
+	act.Handle("solcrypt.nostr", a.nostrOwner)
+	act.Handle("solcrypt.nostr_request", a.nostrRequest)
 	if miss := act.Missing(); len(miss) > 0 {
 		panic("solcrypt: actions without a handler: " + strings.Join(miss, ", "))
 	}

@@ -80,6 +80,7 @@ type Config struct {
 
 // App is one running SolCrypt instance.
 type App struct {
+	signer   signerState
 	api      sol.API
 	cfg      Config
 	manifest *sol.Manifest
@@ -344,6 +345,12 @@ func (a *App) foldLocked() {
 			continue
 		}
 		a.st.Apply(ops)
+		if b := a.signer.remote; b != nil && b.client != "" && a.st.SignerRecord(blockName(b.client)) != "" {
+			a.signer.cancelClient(b.client)
+		}
+		if p := a.signer.pending; p != nil && a.st.SignerRecord(blockName(p.Client)) != "" {
+			a.signer.cancelPending()
+		}
 	}
 	a.settings = a.st.Settings()
 }
@@ -431,6 +438,7 @@ func (a *App) lockLocked() {
 	}
 	a.lockGen++
 	a.lockEpoch++
+	a.signer.cancelAll()
 	a.lockAt = time.Time{}
 	a.notifyLock()
 	if a.vk == nil {

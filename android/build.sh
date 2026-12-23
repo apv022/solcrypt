@@ -65,6 +65,8 @@ else
   java -cp "$TC/dx.jar" com.android.dx.command.Main --dex --min-sdk-version=$MIN_SDK --output="$OUT/dex/classes.dex" "$OUT/classes"
 fi
 (cd "$OUT/dex" && zip -q "$OUT/unsigned.apk" classes.dex)
+bash secp.sh android
+(cd build/secp && zip -q "$OUT/unsigned.apk" lib/*/libsecp256k1-jni.so)
 zipalign -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 if [ -n "${RELEASE:-}" ]; then
   apksigner sign --ks "$RAYPASS_KEYSTORE" --ks-pass env:RAYPASS_KEYSTORE_PASS --key-pass env:RAYPASS_KEYSTORE_PASS \

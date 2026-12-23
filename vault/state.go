@@ -447,3 +447,19 @@ func dedupe(ids []string) []string {
 	}
 	return out
 }
+
+// SignerRecord reads only the isolated signer namespace. Never project these into Items.
+func (s *State) SignerRecord(name string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var value string
+	s.getLocked("s.n"+name, &value)
+	return value
+}
+
+// PutSignerRecord stamps an encrypted identity or a client block for sync.
+func (s *State) PutSignerRecord(name, value string) []crdt.MapOp {
+	b := opb{clk: s.clk}
+	b.set("s.n"+name, value)
+	return b.ops
+}

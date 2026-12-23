@@ -134,3 +134,21 @@ test('background: a generated password says which page it is for', async () => {
   await send({ type: 'ext.fillGenerated', tabId: 7, password: 'made up' }, popup);
   assert.equal(sent.at(-1).m.url, 'https://bank.com/signup');
 });
+
+test('NIP-07 accepts only a browser-bound top HTTPS origin and two methods', async () => {
+  reset();
+  tabUrl = 'https://bank.com/path';
+  const request = { type: 'cs.nostr', method: 'get_public_key', id: 'a'.repeat(32), event: '' };
+  for (const sender of [frame(tabUrl, { frameId: 1 }), frame(tabUrl, { origin: 'null' }),
+    frame('https://elsewhere.example/'), frame('http://bank.com/')]) {
+    assert.equal((await send(request, sender)).ok, false);
+  }
+  for (const extra of [{ origin: 'https://bank.com' }, { method: 'nip44_decrypt' },
+    { method: 'export' }, { event: 'x'.repeat(16385) }]) {
+    assert.equal((await send({ ...request, ...extra }, frame(tabUrl))).ok, false);
+  }
+  assert.equal(vault.length, 0);
+  assert.equal((await send(request, frame(tabUrl))).ok, true);
+  assert.equal(vault[0].args.origin, 'https://bank.com');
+  assert.equal(vault[0].action, 'solcrypt.nostr_request');
+});

@@ -17,6 +17,8 @@ func TestManifestMarksSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	secretArgs := map[string][]string{
+		"solcrypt.nostr":           {"password", "passphrase", "backup", "key", "token", "client"},
+		"solcrypt.nostr_request":   {"origin", "event", "id"},
 		"solcrypt.setup":           {"password"},
 		"solcrypt.unlock":          {"password"},
 		"solcrypt.change_password": {"old", "new"},
@@ -42,7 +44,7 @@ func TestManifestMarksSecrets(t *testing.T) {
 			t.Errorf("%s: a secret survives redaction: %s", name, red)
 		}
 	}
-	for _, name := range []string{"solcrypt.get", "solcrypt.fill", "solcrypt.totp", "solcrypt.export", "solcrypt.generate"} {
+	for _, name := range []string{"solcrypt.nostr", "solcrypt.nostr_request", "solcrypt.get", "solcrypt.fill", "solcrypt.totp", "solcrypt.export", "solcrypt.generate"} {
 		if a, _ := m.Action(name); !a.OutputSecret {
 			t.Errorf("%s: output not marked output_secret", name)
 		}

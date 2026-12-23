@@ -15,7 +15,7 @@
 
   // How long the extension waits for each action: a little longer than the host's own timeout,
   // so the host's "timeout" answer wins when sol hangs.
-  const TIMEOUTS = { 'solcrypt.unlock': 95000, ping: 5000 };
+  const TIMEOUTS = { 'solcrypt.nostr_request': 70000, 'solcrypt.unlock': 95000, ping: 5000 };
   const DEFAULT_TIMEOUT = 25000;
 
   class NativeClient {

@@ -29,6 +29,7 @@
 
   // type -> {field: check}; a field whose check accepts undefined is optional.
   const CONTENT = {
+    "cs.nostr": { id: token, method: (v) => v === "get_public_key" || v === "sign_event", event: str(16384) },
     'cs.state': { login: bool, focused: bool },
     'cs.matches': {},
     'cs.fill': { id: itemId },

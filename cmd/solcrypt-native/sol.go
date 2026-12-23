@@ -150,6 +150,13 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 // run runs `sol do <action> --args - --json` with args on stdin. Arguments never go on the
 // command line: other users can read a process's argv, and passwords are arguments here.
 func (s *solRunner) run(ctx context.Context, action string, args []byte) (json.RawMessage, *hostError) {
+	if action == "solcrypt.nostr_request" {
+		for _, key := range []string{"SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "SOL_API", "SOL_APP_TOKEN", "SOL_TOKEN"} {
+			if s.cfg.env(key) != "" {
+				return nil, errf("forbidden", "local session required")
+			}
+		}
+	}
 	bin, err := findSol(s.cfg)
 	if err != nil {
 		return nil, errf("sol_not_found", "the sol command was not found (set SOL_BIN, or run solcrypt-native install after installing Sol)")

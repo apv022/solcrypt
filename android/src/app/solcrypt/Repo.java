@@ -419,11 +419,22 @@ final class Repo {
      * the desktop app does; the count survives restarts.
      */
     void unlock(String password) throws GeneralSecurityException {
+        checkPassword(password, true);
+    }
+
+    // Reauthentication must never reopen a session that locked while the KDF ran.
+    void checkPassword(String password, boolean unlock) throws GeneralSecurityException {
         int n;
         synchronized (this) { n = failures; }
         if (n >= 5) SystemClock.sleep(Math.min(60_000L, 1000L << Math.min(n - 5, 6)));
         try {
-            session.unlock(password);
+            if (unlock) session.unlock(password);
+            else {
+                app.solcrypt.core.Keyring current = session.keyring();
+                Crypto.wipe(current.unwrap(password));
+                if (current != session.keyring()) throw new GeneralSecurityException();
+                return;
+            }
         } catch (Crypto.WrongPasswordException e) {
             synchronized (this) {
                 failures++;
