@@ -63,6 +63,33 @@ final class NostrTest {
             T.check(signed.contains(pub), "signed");
             T.check(!signed.equals(Nostr.sign(s, pub, note, 1000)), "fresh signing randomness");
             T.throwsA(IllegalArgumentException.class, () -> Nostr.backup(s, pub, "🌿🌿🌿🌿🌿🌿"), "short Unicode passphrase");
+            String profile = Json.write(Json.map("name","demo","about","A public bio","display_name","Demo",
+                "picture","https://example.org/avatar","banner","https://example.org/banner","nip05","demo@example.org"));
+            List<List<String>> tags = Arrays.asList(Arrays.asList("name","demo"));
+            String body = Json.write(Json.map("kind",0,"created_at",1000,"content",profile,"tags",tags));
+            Map<String,Object> signedProfile = Json.obj(Json.parse(Nostr.sign(s,pub,body,1000)));
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(
+                Json.write(Arrays.asList(0,pub,1000,0,tags,profile)).getBytes(StandardCharsets.UTF_8));
+            T.check(Crypto.hex(digest).equals(signedProfile.get("id")), "profile kind binding");
+            BIP340Signer verifier = new BIP340Signer();
+            verifier.init(false,BIP340Signer.decodePublicKey(Crypto.unhex(pub)));
+            verifier.update(digest,0,32);
+            T.check(verifier.verifySignature(Crypto.unhex((String)signedProfile.get("sig"))),"signed metadata");
+            for (String bad : Arrays.asList("{}", "{\"name\":1}", "{\"name\":\"a\",\"name\":\"b\"}",
+                    "{\"wallet\":\"test\"}", "{\"picture\":\"javascript:alert(1)\"}", "{\"picture\":\"https://-bad.example.org/\"}", "{\"nip05\":\"bad\"}")) {
+                String malformed = Json.write(Json.map("kind",0,"created_at",1000,"content",bad,"tags",Collections.emptyList()));
+                T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(malformed,pub,1000),"unsafe metadata");
+            }
+            String empty = Json.write(Json.map("kind",10011,"created_at",1000,"content","","tags",Collections.emptyList()));
+            T.throwsA(IllegalArgumentException.class, () -> Nostr.sign(s,pub,empty,1000),"standalone identity list");
+            for (String bad : Arrays.asList(empty.replace("[]","[[\"i\",\"github:fake\"]]"), empty.replace("\"\"", "\"payload\""), empty.replace("10011","10002"))) {
+                T.throwsA(IllegalArgumentException.class, () -> Nostr.sign(s,pub,bad,1000,true),"expanded follow-up");
+            }
+            String tagged = empty.replace("[]","[[\"client\",\"Amethyst\"]]");
+            Nostr.parse(tagged,pub,1000,true);
+            T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(tagged.replace("Amethyst","other"),pub,1000,true),"client mismatch");
+            Map<String,Object> clear = Json.obj(Json.parse(Nostr.sign(s,pub,empty,1000,true)));
+            T.check(Long.valueOf(10011).equals(clear.get("kind")), "empty external identities");
             String backup = Nostr.backup(s, pub, "second disposable");
             Session other = new Session(new Clock("secondary"));
             other.setup("other dummy", Crypto.MIN_ITER);

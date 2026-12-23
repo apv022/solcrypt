@@ -341,16 +341,21 @@ public class MainActivity extends BaseActivity {
         if (!adapter.items.isEmpty()) empty.setText("");
         else if (!query.trim().isEmpty()) empty.setText("Nothing matches “" + query.trim() + "”.");
         else if (trash) empty.setText("The trash is empty.");
-        else if (counts[0] == 0) empty.setText("Your vault is empty.\nTap + New to add a login, a note, a card, an identity or a wallet.");
+        else if (counts[0] == 0) empty.setText("Your vault is empty.\nTap + New to add a login, a note, a card, a personal identity, a wallet or a Nostr identity.");
         else empty.setText("Nothing here yet.");
         empty.setVisibility(adapter.items.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
     private void chooseType() {
-        final String[] labels = new String[Item.TYPES.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = Ui.typeLabel(Item.TYPES.get(i));
+        final String[] labels = new String[Item.TYPES.size() + 1];
+        labels[Item.TYPES.size()] = "New Nostr identity";
+        for (int i = 0; i < Item.TYPES.size(); i++) labels[i] = Ui.typeLabel(Item.TYPES.get(i));
         new AlertDialog.Builder(this).setTitle("New item").setItems(labels, new DialogInterface.OnClickListener() {
             public void onClick(DialogInterface d, int which) {
+                if (which == Item.TYPES.size()) {
+                    startActivity(new Intent(MainActivity.this, NostrCreateActivity.class));
+                    return;
+                }
                 startActivity(new Intent(MainActivity.this, EditActivity.class).putExtra("type", Item.TYPES.get(which)));
             }
         }).show();

@@ -126,6 +126,13 @@ func TestBunkerLoopback(t *testing.T) {
 	if json.Unmarshal([]byte(read("sig")["result"]), &signed) != nil || !verify(signed) || signed.Pub != pub {
 		t.Fatal("remote signing")
 	}
+	n.Kind, n.Content = 0, profileFixture
+	raw, _ = json.Marshal(n)
+	send("metadata", "sign_event", string(raw))
+	approve()
+	if json.Unmarshal([]byte(read("metadata")["result"]), &signed) != nil || !verify(signed) || signed.Kind != 0 || signed.Content != profileFixture {
+		t.Fatal("profile readback")
+	}
 	send("end", "logout")
 	if read("end")["result"] != "ack" {
 		t.Fatal("logout")

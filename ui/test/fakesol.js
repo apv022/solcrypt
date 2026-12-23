@@ -37,6 +37,8 @@ export function install(win) {
 
   function answer(action, a = {}) {
     const name = action.replace(/^solcrypt\./, '');
+    if (name === 'nostr' && a.op === 'create' && a.password === PASSWORD) return { status: 200, body: { Hex: 'abcd' } };
+    if (name === 'nostr' && a.op === 'review') return { status: 200, body: { Keys: [{ Hex: 'abcd', Npub: 'npub1fixture' }] } };
     if (name === 'browser_extension') return { status: 200, body: extension };
     if (name === 'status') return { status: 200, body: status() };
     if (name === 'unlock') {

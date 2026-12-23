@@ -307,7 +307,9 @@ function emptyState(v) {
 
 function newItem(anchor) {
   if (state.view.kind === 'type') { startNew(state.view.type); return; }
-  showMenu(TYPES.map((t) => ({ label: t.label, icon: { login: 'user', note: 'file', card: 'tag', identity: 'people', wallet: 'storage' }[t.id], onSelect: () => startNew(t.id) })), { anchor, placement: phoneQ.matches ? 'bottom-end' : 'bottom' });
+  const entries = TYPES.map((t) => ({ label: t.label, icon: { login: 'user', note: 'file', card: 'tag', identity: 'people', wallet: 'storage' }[t.id], onSelect: () => startNew(t.id) }));
+  entries.push({ label: 'New Nostr identity', icon: 'key', onSelect: () => go({ kind: 'settings' }, null, 'nostr-create') });
+  showMenu(entries, { anchor, placement: phoneQ.matches ? 'bottom-end' : 'bottom' });
 }
 function startNew(type) {
   if (state.edit) return;

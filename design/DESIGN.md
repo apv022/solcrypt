@@ -426,7 +426,7 @@ pinned cryptography packages. Preserve the existing runtime, feeds and vault for
    or a verified 24133 author with a one-use pairing secret and separate transport key.
    Every site (even after XSS) and relay is hostile. Never trust requested permissions,
    client labels, relay URLs in events, callbacks, or page claims. Show the exact request in
-   owner UI. Start with public key and kind 1 only. No AUTH (22242), wallet, arbitrary hash,
+   owner UI. Allow public key, kind 0 and kind 1 with the limited Android exception below. No AUTH (22242), wallet, arbitrary hash,
    private key, DM decryption or unknown operations. Never auto-approve on the provider.
 3. Invalidate pending work at lock, timeout, cancellation and revoke. Recheck after user
    interaction. Persist per-principal blocks in encrypted settings, independent of local
@@ -480,9 +480,9 @@ or unblocking action in this build. Revoke again on an independently restored va
   content with a new ID remains possible. Never approve an unexpected request.
   Approval release and revocation are serialized locally. A reply already passed to a
   transport cannot be recalled. No claim of instant revocation across disconnected devices.
-- Limit to plain kind 1 notes with nonempty content up to 4096 UTF-8 bytes, 32 tags,
+- Limit to kind 0 public profiles and plain kind 1 notes with nonempty content up to 4096 UTF-8 bytes, 32 tags,
   8 nonempty strings per tag and bounded clock skew. No message crypto API, delegated
-  signing, profile writes, zap or wallet methods, relay authentication or secret export.
+  signing, external identity claims, zap or wallet methods, relay authentication or secret export.
   Test fresh clients with dummy identities. Do not deploy to a live vault.
 
 ### Dependency provenance
@@ -533,3 +533,18 @@ private stage is checked against embedded bytes before Linux renameat2 exchange
 (using the already pinned x/sys). Prior trees remain private rollback copies.
 Rollback is a separate explicit terminal operation. Neither operation can undo
 browser storage changes. Unsupported filesystems and altered trees fail closed.
+
+Amethyst (9a17e6b) declares a BROWSABLE nostrsigner query. Quartz (740df89)
+queries VIEW and sends a for-result VIEW without BROWSABLE. Declare the category
+for visibility only. Reject actual BROWSABLE requests, callbacks and unbound
+callers. Never grant the requested permission list. Login returns hex and the
+package, signing returns the signature and event, rejection returns rejected.
+New Nostr identity is a shortcut, never an ordinary item type. Public identity
+and an optional separate encrypted recovery copy are shown after creation.
+
+Amethyst v1.22.2 (7b03c76) obtains both signatures before sending metadata.
+On Android only, a successful profile approval can be followed within 15 seconds
+by a separate review of kind 10011 with empty content and either no tags or only the literal ["client","Amethyst"] tag. Bind the
+next valid signing request to the same Amethyst package and certificate, public key and unlock
+epoch. Require fresh approval, warning that publishing can clear all existing
+social proofs. Never sign populated claims. The desktop signer has no exception.

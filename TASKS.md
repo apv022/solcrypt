@@ -235,7 +235,7 @@ CI uses the same hosted Android SDK and D8 as Signed Latest after Maven Central 
   storage vectors, lock/deny/replay, two-device block and a loopback WebSocket bunker.
 - [ ] Review the pinned dependencies, release supply chain, crypto API
   use and confirmation UX. Review Sol caller identity through an installed local host.
-  Only kind 1 is allowed. Keep the approval surface narrow.
+  Allow kind 0 profiles and kind 1 notes, with the Android exception below. Keep the approval surface narrow.
 - [ ] Load packaged extension with disposable Brave and Firefox profiles and the actual
   host. Verify nav, iframe, lock and block during approval, autofill and account switching.
 - [ ] Test fresh Amethyst and a second signed client in an emulator and on GrapheneOS.
@@ -278,3 +278,23 @@ with a disposable identity before relying on device interoperability.
 - Xvfb uses a disposable Openbox session so the GTK picker receives the selected managed path.
 - Start the CI picker on Home and show hidden directories before selecting the managed folder.
 - In Home use Ctrl+H to show the managed directory in the Linux picker.
+
+### NIP-55 discovery and creation
+
+Amethyst queries BROWSABLE but sends a for-result VIEW without the category.
+Reject actual web launches. Test with the pinned Amethyst APK and a separate
+client on the disposable Android runner. Repeat on GrapheneOS in one profile.
+New Nostr identity routes to the existing signer flow on both platforms.
+Existing backup pickers remain user-directed. No stored passphrase or folder access.
+- Isolate emulator resources on a fresh runner and capture boot failures before the device test.
+- Use an explicit temporary AVD home independent of the runner SDK defaults.
+- Review each kind 0 public replacement, including omitted-field warning and exact tags.
+  Allow name, display_name, about, pronouns, HTTPS picture/banner/website and nip05.
+  Reject payment fields, identity claims, AUTH, relay lists and other event kinds.
+  Check profile publication separately on a private relay. No live-site changes.
+- Match the New button exactly in the emulator. Amethyst sends separate external identity claims (10011) after profile metadata. Decline populated claims and standalone requests.
+- Exercise the installed offline Amethyst profile editor with a disposable npub deep link and verify local readback.
+- Bound profile URL hosts before matching and reject invalid host labels. No URL is fetched.
+- Amethyst 1.22.2 requests a separate empty external identity list before it sends metadata. Test a separate consent prompt limited to the same app, key and session immediately after a profile approval.
+- Wait for the telephony service before disabling networks and use a smaller emulator display.
+- Reject relay authentication even during profile save. Permit only the literal Amethyst client label on an otherwise empty 10011. Enforce IPv4 and IPv6 isolation for the disposable Amethyst UID before launch.

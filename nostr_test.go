@@ -102,8 +102,13 @@ func TestNostrDecision(t *testing.T) {
 	a := e.a1
 	pub := createTestIdentity(t, a)
 	call(t, e.a2, "solcrypt.unlock", map[string]string{"password": pw})
-	for _, op := range []string{"deny", "get", "sign", "lock", "timeout", "revoke"} {
+	for _, op := range []string{"deny", "get", "sign", "profile", "lock", "timeout", "revoke"} {
 		args := map[string]string{"origin": site, "method": "get_public_key", "id": vault.RandomHex(16)}
+		if op == "profile" {
+			b, _ := json.Marshal(note{Kind: 0, Created: a.now().Unix(), Tags: [][]string{{"name", "demo"}}, Content: profileFixture})
+			args["method"] = "sign_event"
+			args["event"] = string(b)
+		}
 		if op == "sign" {
 			b, _ := json.Marshal(note{Kind: 1, Content: "<&> ☀", Created: a.now().Unix(), Tags: [][]string{{"t", "example"}}})
 			args["method"] = "sign_event"
@@ -117,7 +122,7 @@ func TestNostrDecision(t *testing.T) {
 		case "deny":
 			decision["op"] = "deny"
 			call(t, a, owner, decision)
-		case "get", "sign":
+		case "get", "sign", "profile":
 			call(t, a, owner, decision)
 		case "lock":
 			a.lock()
@@ -134,6 +139,15 @@ func TestNostrDecision(t *testing.T) {
 			case "get":
 				if string(bytes.TrimSpace(r.body)) != `"`+pub+`"` {
 					t.Fatal("pubkey response")
+				}
+			case "profile":
+				var n note
+				if json.Unmarshal(r.body, &n) != nil || n.Kind != 0 || n.Pub != pub || n.Content != profileFixture || !verify(n) {
+					t.Fatal("invalid profile signature")
+				}
+				n.Kind = 1
+				if verify(n) {
+					t.Fatal("signature not bound to kind")
 				}
 			case "sign":
 				var n note
@@ -282,5 +296,24 @@ func TestBIP340SharedSigningVectors(t *testing.T) {
 	}
 	if count != 4 {
 		t.Fatal("missing vectors")
+	}
+}
+
+const profileFixture = `{"name":"demo","display_name":"Demo","about":"A public bio","picture":"https://example.org/avatar","banner":"https://example.org/banner","nip05":"demo@example.org"}`
+
+func TestMetadataPolicy(t *testing.T) {
+	now := time.Unix(1000, 0)
+	for _, content := range []string{`{}`, `{"name":null}`, `{"name":123}`, `{"name":"a","name":"b"}`, `{"wallet":"x"}`, `{"picture":"javascript:bad"}`, `{"picture":"https://-bad.example.org/"}`, `{"nip05":"bad"}`, `{"about":"\u202emasked"}`, `{"name":"` + strings.Repeat("x", 129) + `"}`} {
+		raw, _ := json.Marshal(note{Kind: 0, Content: content, Created: 1000, Tags: [][]string{}})
+		if _, err := parseNote(string(raw), now); err == nil {
+			t.Fatal("unsafe profile")
+		}
+	}
+	raw, _ := json.Marshal(note{Kind: 0, Content: profileFixture, Created: 1000, Tags: [][]string{{"name", "other"}}})
+	if _, err := parseNote(string(raw), now); err == nil {
+		t.Fatal("contradictory tags")
+	}
+	if _, err := parseNote(`{"created_at":1000,"tags":[],"content":"{\"name\":\"a\"}"}`, now); err == nil {
+		t.Fatal("implicit kind")
 	}
 }

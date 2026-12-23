@@ -48,3 +48,22 @@ jobs:
             export UPDATE_CHROME="$RUNNER_TEMP/chrome-linux64/chrome"
           fi
           scripts/e2e-real-sol.sh "$RUNNER_TEMP/sol"
+  android-signer:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Android toolchain
+        run: |
+          "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          tc="$RUNNER_TEMP/android"
+          mkdir -p "$tc"
+          ln -s "$ANDROID_HOME/platforms/android-35/android.jar" "$tc/android.jar"
+          ln -s "$tools/lib/d8.jar" "$tc/r8.jar"
+          echo "$tools" >> "$GITHUB_PATH"
+          echo "TC=$tc" >> "$GITHUB_ENV"
+      - run: android/build.sh
+      - name: Installed Amethyst and NIP-55 on disposable Android
+        run: bash scripts/nip55/run.sh

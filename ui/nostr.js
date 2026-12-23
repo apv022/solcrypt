@@ -29,12 +29,16 @@ export function wireNostr(root) {
   });
 }
 
+export function createNostr() {
+  return run('create', {});
+}
+
 async function run(op, { key, client, token }, file) {
   const alive = session.guard();
   const panel = document.getElementById('nostr-review');
   if (!panel) return;
   if (op === 'copy') return copy(key, 'Public key', { secret: false });
-  let pairing = '';
+  let pairing = '', created = '';
   if (op !== 'review') {
     const args = { op, key, token, client };
     if (file) args.backup = await file.text();
@@ -51,6 +55,7 @@ async function run(op, { key, client, token }, file) {
     }
     const out = await act('nostr', args);
     if (!alive() || !out) return;
+    if (op === 'create') created = out.Hex;
     if (op === 'bunker') pairing = out;
     if (op === 'backup') {
       const link = document.createElement('a');
@@ -62,6 +67,7 @@ async function run(op, { key, client, token }, file) {
   }
   const r = await act('nostr', { op: 'review' });
   if (!alive() || !r || !panel.isConnected) return;
+  if (created) r.Keys?.sort((a, b) => Number(b.Hex === created) - Number(a.Hex === created));
   const p = r.Pending;
   render(panel, html`
     ${pairing ? html`<p>Private pairing link · use once and keep secret<br>${pairing}</p>` : ''}
@@ -72,11 +78,15 @@ async function run(op, { key, client, token }, file) {
       <button data-n="bunker">Start bunker</button>`}
     ${p ? html`<section class="opt-text">
       <strong>${p.Client}</strong><p>${p.Method} · one request only</p>
+      ${p.Event?.kind === 0 ? html`<strong>Replace your public profile</strong>
+        <p>Omitted fields may disappear. Links and NIP-05 are unverified.</p>
+        <pre dir="ltr">${JSON.stringify(JSON.parse(p.Event.content), null, 2)}</pre>` : ''}
       <pre dir="ltr">${JSON.stringify(p.Event, null, 2)}</pre>
       <button data-n="deny" data-token="${p.Token}">Deny</button>
       <button data-n="revoke" data-client="${p.Client}">Block client</button>
     </section>` : html`<p>No pending request</p>`}
     ${(r.Keys || []).map(k => html`<section class="opt-text">
+      ${created === k.Hex ? html`<p><strong>Nostr identity created</strong></p><p>Already encrypted in your vault. Save a separate passphrase-encrypted backup below for portable recovery. In Amethyst on the same profile as your unlocked Android vault, choose local signer and select SolCrypt.</p>` : ''}
       <p>${k.Npub}</p><button data-n="copy" data-key="${k.Npub}">Copy npub</button>
       <p>${k.Hex}</p><button data-n="copy" data-key="${k.Hex}">Copy hex</button>
       <button data-n="backup" data-key="${k.Hex}">Encrypted backup</button>
@@ -86,4 +96,5 @@ async function run(op, { key, client, token }, file) {
       <button data-n="revoke" data-client="${c}">Block future requests</button>`)}
     ${(r.Blocked || []).map(c => html`<p>Blocked · ${c}</p>`)}
   `);
+  if (created) panel.scrollIntoView({ block: 'start' });
 }
