@@ -8,6 +8,7 @@ require (
 	github.com/btcsuite/btcd/btcutil v1.1.6
 	github.com/coder/websocket v1.8.14
 	github.com/nbd-wtf/go-nostr v0.52.3
+	golang.org/x/sys v0.50.0
 )
 
 require (
@@ -15,5 +16,4 @@ require (
 	github.com/decred/dcrd/crypto/blake256 v1.1.0 // indirect
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.0 // indirect
 	golang.org/x/crypto v0.60.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
 )

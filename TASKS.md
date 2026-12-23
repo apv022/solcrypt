@@ -263,3 +263,18 @@ Replace ACINQ with pinned pure Java Bouncy Castle 1.87 and enforce the same nati
 check during APK builds. Preserve NIP-55, the envelope and the Sol release policy.
 See design/DESIGN.md for source and vector provenance. Check Amethyst on hardware
 with a disposable identity before relying on device interoperability.
+
+### Brave updates (0.3.8)
+
+- Linux desktop setup and rollback use the installed app binary, independently of
+  vault actions and solcrypt-native. See README and design/DESIGN.md.
+- Run the installed-extension CI smoke on disposable profiles. Repeat the manual
+  Arch/Brave steps in extension/README.md before claiming device compatibility.
+- Retain the CRX public identity. No store, self-hosted CRX or Firefox signing change.
+- Installed Chrome test uses DOM locators under the existing MV3 content security policy.
+- Compare browser and direct updater status on a failed synthetic check without logging receipt data.
+- Chromium native messaging requires an object envelope. Keep a single strict field and ordered four-string payload.
+- Exercise browser Load unpacked through the visible developer controls in the disposable profile. Check activation after runtime.reload.
+- Xvfb uses a disposable Openbox session so the GTK picker receives the selected managed path.
+- Start the CI picker on Home and show hidden directories before selecting the managed folder.
+- In Home use Ctrl+H to show the managed directory in the Linux picker.

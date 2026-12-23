@@ -511,3 +511,25 @@ testdata/bip340.csv contains the first seven fields of all 19 bitcoin/bips
 bip-0340/test-vectors.csv cases at 200f9b26fe0a2f235a2af8b30c4be9f12f6bc9cb
 (CC0-1.0 option). Java runs all cases. Go repeats all four signing fixtures with
 32-byte messages. Fixed auxiliary randomness is only used in tests.
+
+## Linux unpacked extension updates
+
+Trust starts with the owner installing the verified SolCrypt app through Sol. The
+installed executable contains its own version- and ID-checked extension. A fresh
+native messaging process uses that immutable payload. It accepts no URL, archive,
+path, hash, registration request or Sol action. SHA-256 checks consistency within
+that trust boundary. The manifest public key fixes the ID and does not sign a CRX.
+The updater cannot protect against replacement of the trusted app, malicious local
+software running as the owner, or compromise of the desktop or browser.
+
+A local terminal confirms browser-setup once. It registers app.solcrypt.update for
+one allowed extension origin without changing the vault host. Options alone calls
+this separate host directly. A trusted click, active top-level page, managed receipt,
+running version and desktop confirmation are required for updates. The host cannot
+infer a browser gesture from argv. It asks separately via Zenity or KDialog. No
+vault credentials, network, content-script RPC, Sol action or agent permission.
+The version check refuses downgrades. A directory lock serializes operations. A
+private stage is checked against embedded bytes before Linux renameat2 exchange
+(using the already pinned x/sys). Prior trees remain private rollback copies.
+Rollback is a separate explicit terminal operation. Neither operation can undo
+browser storage changes. Unsupported filesystems and altered trees fail closed.

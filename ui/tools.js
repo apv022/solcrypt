@@ -172,7 +172,12 @@ function drawSettings(focus) {
       <details class="group browser-setup">
         <summary>Save and fill passwords in Brave or Chromium</summary>
         <div class="opt col">
-          <strong>1. Add SolCrypt to your browser</strong>
+          <strong>Linux · Set up in-place updates once</strong>
+          <span>Use the signed local SolCrypt app (0.3.8 or later) with Brave or Chromium. On this browser desktop only, open the browser first, then run</span>
+          <code id="ext-setup"></code>
+          <span>Confirm SETUP. In Developer mode, choose <b>Load unpacked</b> once and select <code>~/.solcrypt-extension/current</code>. In Home, press Ctrl+H to show hidden folders. Keep your existing extension installed and check its ID and settings. Respect browser policy.</span>
+          <small>Update status is local to <b>Extension options → Check installed app</b>. After each signed desktop app upgrade, choose <b>Update extension</b> there and confirm with Zenity or KDialog. This page cannot see your browser installation. Firefox requires a signed XPI for permanent installation.</small>
+          <strong>Manual ZIP alternative</strong>
           <label>Browser <select id="ext-browser"><option value="brave">Brave</option><option value="chromium">Chromium</option><option value="chrome">Chrome</option></select></label>
           <button type="button" data-s="extension" class="tinted"><sol-icon name="download"></sol-icon>Download extension ZIP</button>
           <small id="ext-status" role="status">From this SolCrypt build. Already installed? Skip to Test connection.</small>
@@ -331,6 +336,8 @@ function updateBrowserGuide() {
   const build = $('helper-build');
   if (build.dataset.version) build.textContent = 'GOWORK=off go build -buildvcs=false -trimpath -ldflags "-s -w -X main.version=' + build.dataset.version + '" -o solcrypt-native . && ./solcrypt-native register ' + browser;
   $('ext-page').textContent = browser === 'brave' ? 'brave://extensions' : 'chrome://extensions';
+  $('ext-setup').textContent = browser === 'chrome' ? 'Use the manual ZIP or your browser’s approved distribution.' :
+    '"${SOL_DIR:-$HOME/.local/share/sol}/apps/solcrypt/solcrypt" browser-setup ' + browser;
   $('ext-register').textContent = '"${SOL_DIR:-$HOME/.local/share/sol}/apps/solcrypt/solcrypt-native" register ' + browser;
 }
 

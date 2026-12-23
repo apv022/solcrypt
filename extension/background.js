@@ -1,4 +1,4 @@
-// SolCrypt background: the only part of the extension that talks to the native host. It keeps
+// SolCrypt background: the only client of the vault host (Options uses a separate update host). It keeps
 // no secret beyond the moment it passes one on: credentials go from the host straight to the
 // frame that asked for them, and a submitted login waits (in memory and the browser's
 // memory-only session storage, never on disk) only until the person answers the save bar.

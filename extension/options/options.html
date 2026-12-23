@@ -27,6 +27,14 @@
     <div class="actions"><button class="btn primary" id="test">Test connection</button><button class="btn" id="web">Open SolCrypt</button></div>
   </section>
 
+  <section class="group card" id="updates" hidden>
+    <h2>Extension updates</h2>
+    <p class="muted">For unpacked Brave and Chromium on Linux. Update your signed SolCrypt desktop app first. The update uses its bundled extension and keeps your browser storage.</p>
+    <p id="update-status" role="status"></p>
+    <div class="actions"><button class="btn" id="check-update">Check installed app</button><button class="btn primary" id="apply-update" disabled>Update extension</button></div>
+    <p class="muted">Approve the desktop prompt only after clicking Update. Requires Zenity or KDialog. After reload, refresh open sites and test the connection again.</p>
+  </section>
+
   <section class="group card">
     <h2>Install the native host</h2>
     <p class="muted">The extension cannot run programs on its own. <span class="mono">solcrypt-native</span> is the small program it talks to; it runs <span class="mono">sol do solcrypt.…</span> as you and passes the answer back. Install it once per computer:</p>

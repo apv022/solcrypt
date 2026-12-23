@@ -96,3 +96,14 @@ func (a *App) browserExtension(_ context.Context, c sol.Call) (any, error) {
 	}
 	return download(result.Version, data), nil
 }
+
+// DesktopExtension returns only the identity-checked archive embedded in this
+// executable. The local desktop updater has no URL or caller-provided payload.
+func DesktopExtension() (string, string, []byte, error) {
+	d, err := bundledExtension()
+	if err != nil {
+		return "", "", nil, err
+	}
+	b, err := base64.StdEncoding.DecodeString(d.Data)
+	return d.Version, d.SHA256, b, err
+}
