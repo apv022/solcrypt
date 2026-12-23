@@ -85,6 +85,9 @@ final class NostrTest {
             for (String bad : Arrays.asList(empty.replace("[]","[[\"i\",\"github:fake\"]]"), empty.replace("\"\"", "\"payload\""), empty.replace("10011","10002"))) {
                 T.throwsA(IllegalArgumentException.class, () -> Nostr.sign(s,pub,bad,1000,true),"expanded follow-up");
             }
+            String tagged = empty.replace("[]","[[\"client\",\"Amethyst\"]]");
+            Nostr.parse(tagged,pub,1000,true);
+            T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(tagged.replace("Amethyst","other"),pub,1000,true),"client mismatch");
             Map<String,Object> clear = Json.obj(Json.parse(Nostr.sign(s,pub,empty,1000,true)));
             T.check(Long.valueOf(10011).equals(clear.get("kind")), "empty external identities");
             String backup = Nostr.backup(s, pub, "second disposable");

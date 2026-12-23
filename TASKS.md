@@ -297,3 +297,4 @@ Existing backup pickers remain user-directed. No stored passphrase or folder acc
 - Bound profile URL hosts before matching and reject invalid host labels. No URL is fetched.
 - Amethyst 1.22.2 requests a separate empty external identity list before it sends metadata. Test a separate consent prompt limited to the same app, key and session immediately after a profile approval.
 - Wait for the telephony service before disabling networks and use a smaller emulator display.
+- Reject relay authentication even during profile save. Permit only the literal Amethyst client label on an otherwise empty 10011. Enforce IPv4 and IPv6 isolation for the disposable Amethyst UID before launch.

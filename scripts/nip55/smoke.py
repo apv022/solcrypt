@@ -98,5 +98,5 @@ approve()
 find('Publish an empty external identity list')
 approve()
 time.sleep(3)
-assert any(n['package']=='com.vitorpamplona.amethyst' and 'offlinefixture' in label(n) for n in ui())
+assert find('offlinefixture')['package']=='com.vitorpamplona.amethyst'
 print('PASS Amethyst offline profile edit, kind 0 review and local readback')

@@ -34,7 +34,7 @@ public class NostrActivity extends BaseActivity {
     private static final Map<String,Long> seen = new LinkedHashMap<>();
 
     // Amethyst 1.22.2 requires two signatures before publishing metadata.
-    // Only the very next request may ask to clear the external identities.
+    // Only the next valid signing request may ask to clear the external identities.
     // This is eligibility for a separate prompt, never an approval.
     private static java.lang.ref.WeakReference<Session> previous = new java.lang.ref.WeakReference<>(null);
     private static String previousClient, previousKey;
@@ -56,7 +56,6 @@ public class NostrActivity extends BaseActivity {
         epoch = session.epoch();
         deadline = SystemClock.elapsedRealtime() + 60000;
         boolean justApproved = session == previous.get() && epoch == previousEpoch && SystemClock.elapsedRealtime() < until;
-        previous.clear();
         try {
             if (state != null) throw new SecurityException();
             if (repo.vault() == null) {
@@ -102,15 +101,9 @@ public class NostrActivity extends BaseActivity {
                     boolean followup = justApproved && client.equals(previousClient) && current.equals(previousKey);
                     try {
                         event = Nostr.parse(raw, current, System.currentTimeMillis()/1000, followup);
-                        android.util.Log.d("FixtureCheck", "review");
-
+                        previous.clear();
                     } catch (IllegalArgumentException rejected) {
                         android.widget.Toast.makeText(this, "Unsupported or invalid event. Only public profiles and text notes are supported.", android.widget.Toast.LENGTH_LONG).show();
-                        Map<String,Object> rejectedFields = Json.obj(Json.parse(raw));
-                        if (rejectedFields != null && rejectedFields.get("kind") instanceof Long)
-                            android.util.Log.d("FixtureCheck", "kind " + rejectedFields.get("kind") + " timestamp " + (rejectedFields.get("created_at") instanceof Long));
-                        for (StackTraceElement f : rejected.getStackTrace()) if (f.getClassName().startsWith("app.solcrypt"))
-                            android.util.Log.d("FixtureCheck", f.getClassName() + " " + f.getLineNumber());
                         throw rejected;
                     }
                 }

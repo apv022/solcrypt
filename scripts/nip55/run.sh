@@ -40,8 +40,17 @@ adb shell svc data disable
 adb install --no-incremental ../../android/build/solcrypt.apk
 adb install --no-incremental client.apk
 adb install --no-incremental amethyst.apk
+# Airplane mode can leave emulator Ethernet online. Isolate the installed
+# test client before first launch, for both IP families, on this new AVD only.
+adb root
+adb wait-for-device
+uid=$(adb shell pm list packages -U com.vitorpamplona.amethyst | tr -d '\r' | sed -n 's/^package:com.vitorpamplona.amethyst uid://p')
+[[ $uid =~ ^[0-9]+$ && $uid -ge 10000 ]]
+for fw in iptables ip6tables; do
+  adb shell "$fw" -w -I OUTPUT -m owner --uid-owner "$uid" -j REJECT
+  adb shell "$fw" -w -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
+done
+adb unroot
+adb wait-for-device
 adb shell am instrument -w test.nip55/app.solcrypt.Seed
-python3 smoke.py || {
-  adb logcat -d -s FixtureCheck:D | tail -25
-  exit 1
-}
+python3 smoke.py

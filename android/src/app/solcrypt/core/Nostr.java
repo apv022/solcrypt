@@ -217,7 +217,8 @@ public final class Nostr {
         if (emptyList) require("".equals(event.get("content")));
         else visible(event.get("content"), 4096);
         List<Object> tags = Json.arr(event.get("tags"));
-        require(tags != null && tags.size() <= 32 && (!emptyList || tags.isEmpty()));
+        require(tags != null && tags.size() <= 32);
+        if (emptyList) require(tags.isEmpty() || tags.equals(java.util.Collections.singletonList(Arrays.asList("client", "Amethyst"))));
         for (Object tag : tags) {
             List<Object> parts = Json.arr(tag);
             require(parts != null && !parts.isEmpty() && parts.size() <= 8);

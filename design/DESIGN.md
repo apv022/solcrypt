@@ -544,7 +544,7 @@ and an optional separate encrypted recovery copy are shown after creation.
 
 Amethyst v1.22.2 (7b03c76) obtains both signatures before sending metadata.
 On Android only, a successful profile approval can be followed within 15 seconds
-by a separate review of kind 10011 with empty tags and empty content. Bind the
-next request to the same Amethyst package and certificate, public key and unlock
+by a separate review of kind 10011 with empty content and either no tags or only the literal ["client","Amethyst"] tag. Bind the
+next valid signing request to the same Amethyst package and certificate, public key and unlock
 epoch. Require fresh approval, warning that publishing can clear all existing
 social proofs. Never sign populated claims. The desktop signer has no exception.
