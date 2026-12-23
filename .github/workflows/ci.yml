@@ -48,3 +48,7 @@ jobs:
             export UPDATE_CHROME="$RUNNER_TEMP/chrome-linux64/chrome"
           fi
           scripts/e2e-real-sol.sh "$RUNNER_TEMP/sol"
+      - name: Installed Amethyst and NIP-55 on disposable Android
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 16
+        run: bash scripts/nip55/run.sh

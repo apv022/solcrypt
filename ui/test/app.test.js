@@ -423,3 +423,21 @@ test('app: a lock clears the sidebar, and drops a late generated password or exp
     assert.equal(files, 0, 'no file is written after a lock');
   } finally { a.close(); }
 });
+
+test('New Nostr identity uses secure creation and preserves the five ordinary types', async () => {
+  const a = await openApp();
+  try {
+    await unlock(a);
+    a.$('#new').click();
+    await until(() => menu(a), 'New menu');
+    assert.deepEqual(labels(a), ['Login', 'Secure note', 'Card', 'Identity', 'Crypto wallet', 'New Nostr identity']);
+    const start = a.fake.calls.length;
+    pick(a, 'New Nostr identity');
+    const pw = await until(() => a.$('.dlg-form input[name=p1]'), 'reauthentication');
+    pw.value = PASSWORD;
+    pw.form.requestSubmit();
+    await until(() => a.$('#nostr-review')?.textContent.includes('npub1fixture'), 'public identity');
+    assert.ok(a.$('#nostr-review').textContent.includes('portable recovery'));
+    assert.ok(!a.fake.calls.slice(start).includes('add'));
+  } finally { a.close(); }
+});

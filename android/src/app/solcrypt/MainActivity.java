@@ -347,10 +347,15 @@ public class MainActivity extends BaseActivity {
     }
 
     private void chooseType() {
-        final String[] labels = new String[Item.TYPES.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = Ui.typeLabel(Item.TYPES.get(i));
+        final String[] labels = new String[Item.TYPES.size() + 1];
+        labels[Item.TYPES.size()] = "New Nostr identity";
+        for (int i = 0; i < Item.TYPES.size(); i++) labels[i] = Ui.typeLabel(Item.TYPES.get(i));
         new AlertDialog.Builder(this).setTitle("New item").setItems(labels, new DialogInterface.OnClickListener() {
             public void onClick(DialogInterface d, int which) {
+                if (which == Item.TYPES.size()) {
+                    startActivity(new Intent(MainActivity.this, NostrCreateActivity.class));
+                    return;
+                }
                 startActivity(new Intent(MainActivity.this, EditActivity.class).putExtra("type", Item.TYPES.get(which)));
             }
         }).show();

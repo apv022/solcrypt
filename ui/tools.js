@@ -1,4 +1,4 @@
-import { nostrPanel, wireNostr } from '/nostr.js';
+import { nostrPanel, wireNostr, createNostr } from '/nostr.js';
 // The generator, health report and settings screens. Each control calls an action
 // (solcrypt.generate, health, settings, change_password, import, export, lock); the generator's
 // options are a UI preference kept in localStorage, its output is kept only in memory.
@@ -243,6 +243,7 @@ function drawSettings(focus) {
   wireReveal(f);
   const m = f.querySelector('.meter');
   f.elements.new.addEventListener('input', () => meter(m, f.elements.new.value));
+  if (focus === 'nostr-create') createNostr();
   if (focus === 'import') queueMicrotask(() => $('import-title').scrollIntoView({ block: 'start' }));
 }
 

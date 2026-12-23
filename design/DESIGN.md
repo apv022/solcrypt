@@ -533,3 +533,11 @@ private stage is checked against embedded bytes before Linux renameat2 exchange
 (using the already pinned x/sys). Prior trees remain private rollback copies.
 Rollback is a separate explicit terminal operation. Neither operation can undo
 browser storage changes. Unsupported filesystems and altered trees fail closed.
+
+Amethyst (9a17e6b) declares a BROWSABLE nostrsigner query. Quartz (740df89)
+queries VIEW and sends a for-result VIEW without BROWSABLE. Declare the category
+for visibility only. Reject actual BROWSABLE requests, callbacks and unbound
+callers. Never grant the requested permission list. Login returns hex and the
+package, signing returns the signature and event, rejection returns rejected.
+New Nostr identity is a shortcut, never an ordinary item type. Public identity
+and an optional separate encrypted recovery copy are shown after creation.

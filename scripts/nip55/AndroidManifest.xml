@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.nip55">
+  <queries><intent>
+    <action android:name="android.intent.action.VIEW"/>
+    <category android:name="android.intent.category.BROWSABLE"/>
+    <data android:scheme="nostrsigner"/>
+  </intent></queries>
+  <application android:label="Disposable client">
+    <activity android:name=".Client" android:exported="true"/>
+  </application>
+  <instrumentation android:name="app.solcrypt.Seed" android:targetPackage="app.solcrypt"/>
+</manifest>

@@ -71,6 +71,9 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
+                <!-- Amethyst queries this category for package visibility. Its actual
+                     for-result request omits it. Reject browser launches at runtime. -->
+                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="nostrsigner" />
             </intent-filter>
         </activity>

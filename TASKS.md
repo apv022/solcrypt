@@ -278,3 +278,11 @@ with a disposable identity before relying on device interoperability.
 - Xvfb uses a disposable Openbox session so the GTK picker receives the selected managed path.
 - Start the CI picker on Home and show hidden directories before selecting the managed folder.
 - In Home use Ctrl+H to show the managed directory in the Linux picker.
+
+### NIP-55 discovery and creation
+
+Amethyst queries BROWSABLE but sends a for-result VIEW without the category.
+Reject actual web launches. Test with the pinned Amethyst APK and a separate
+client on the disposable Android runner. Repeat on GrapheneOS in one profile.
+New Nostr identity routes to the existing signer flow on both platforms.
+Existing backup pickers remain user-directed. No stored passphrase or folder access.
