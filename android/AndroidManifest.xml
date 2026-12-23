@@ -64,6 +64,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".NostrBackupActivity" android:exported="false" />
+        <activity android:name=".NostrCreateActivity" android:exported="false" />
+        <activity android:name=".NostrActivity" android:exported="true" android:excludeFromRecents="true"
+            android:taskAffinity="" android:allowTaskReparenting="false">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="nostrsigner" />
+            </intent-filter>
+        </activity>
         <activity android:name=".ItemActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation" />
         <activity android:name=".EditActivity" android:exported="false" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation" />

@@ -144,6 +144,23 @@ public final class Vault {
 
     // ---- writing ----
 
+    synchronized String signerValue(String key) {
+        Object value = m.get("s.n" + key);
+        return value instanceof String ? (String) value : "";
+    }
+
+    synchronized MapOp signerOp(String key, String value) { return set("s.n" + key, value); }
+
+    /** Public Nostr identifiers only. */
+    public synchronized List<String> nostrKeys() {
+        List<String> keys = new ArrayList<>();
+        for (String k : m.keys()) {
+            if (!k.matches("s[.]nk[.][a-zA-Z0-9_-]{43}")) continue;
+            keys.add(Crypto.hex(java.util.Base64.getUrlDecoder().decode(k.substring(5))));
+        }
+        return keys;
+    }
+
     private MapOp set(String k, Object v) { return new MapOp(k, v, false, clk.now()); }
 
     private MapOp del(String k) { return new MapOp(k, null, true, clk.now()); }

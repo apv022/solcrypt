@@ -1,0 +1,224 @@
+package app.solcrypt.core;
+
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+
+import static fr.acinq.secp256k1.Secp256k1CFunctions.*;
+
+/** NIP-55 foreground operations only. Secret bytes never enter an Item or an Intent. */
+public final class Nostr {
+    private Nostr() {}
+    private static final long CTX = secp256k1_context_create(769);
+
+    private static String url(byte[] bytes) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static byte[] hash(String text) throws GeneralSecurityException {
+        return MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public static boolean blocked(Vault vault, String client) throws GeneralSecurityException {
+        return !vault.signerValue("b." + url(hash(client))).isEmpty();
+    }
+
+    public static MapOp block(Vault vault, String client) throws GeneralSecurityException {
+        return vault.signerOp("b." + url(hash(client)), client);
+    }
+
+    private static byte[] pub(byte[] key) {
+        return Arrays.copyOfRange(secp256k1_ec_pubkey_create(CTX, key), 1, 33);
+    }
+
+    /** Returns an inner ciphertext for the existing encrypted vault feed. */
+    public static MapOp create(Session session) throws GeneralSecurityException {
+        byte[] vk = session.keyCopy();
+        if (vk == null) throw new GeneralSecurityException();
+        byte[] secret = Crypto.random(32);
+        try {
+            return wrap(session, vk, secret);
+        } finally {
+            Crypto.wipe(vk);
+            Crypto.wipe(secret);
+        }
+    }
+
+    private static MapOp wrap(Session session, byte[] vk, byte[] secret) throws GeneralSecurityException {
+        if (secp256k1_ec_seckey_verify(CTX, secret) != 1) throw new GeneralSecurityException();
+        byte[] pub = pub(secret);
+        byte[] nonce = Crypto.random(12);
+        byte[] blob = Crypto.seal(vk, nonce, secret, "solcrypt/nostr/v1/" + Crypto.hex(pub));
+        byte[] data = Arrays.copyOf(nonce, 60);
+        System.arraycopy(blob, 0, data, 12, blob.length);
+        return session.vault().signerOp("k." + url(pub), Crypto.b64(data));
+    }
+
+    private static final byte[] MARKER = "solcrypt/nostr/v1\0".getBytes(StandardCharsets.UTF_8);
+
+    /** Dedicated encrypted file compatible with the desktop signer backup. */
+    public static String backup(Session session, String hex, String password) throws GeneralSecurityException {
+        require(password.codePointCount(0, password.length()) >= 12);
+        byte[] salt = Crypto.random(16), nonce = Crypto.random(12);
+        byte[] key = Crypto.deriveKey(password, salt, Crypto.DEFAULT_ITER);
+        byte[] data = Arrays.copyOf(MARKER, MARKER.length + 32);
+        byte[] secret = null;
+        try {
+            secret = read(session, hex);
+            System.arraycopy(secret, 0, data, MARKER.length, 32);
+            return Json.write(Json.map("raypass_export", 1,
+                "kdf", Json.map("alg", Crypto.KDF_ALG, "iter", Crypto.DEFAULT_ITER, "salt", Crypto.b64(salt)),
+                "nonce", Crypto.b64(nonce), "data", Crypto.b64(Crypto.seal(key, nonce, data, Crypto.AAD_EXPORT))));
+        } finally {
+            Crypto.wipe(key);
+            Crypto.wipe(data);
+            Crypto.wipe(secret);
+        }
+    }
+
+    /** Restore key material only. A backup never grants signing access. */
+    public static MapOp restore(Session session, String file, String password) throws GeneralSecurityException {
+        require(file.length() <= 8192);
+        Map<String,Object> f = Json.obj(Json.parse(file, true));
+        require(f != null && Long.valueOf(1).equals(f.get("raypass_export")));
+        Map<String,Object> kdf = Json.obj(f.get("kdf"));
+        require(kdf != null && Crypto.KDF_ALG.equals(kdf.get("alg")));
+        long iter = Json.num(kdf, "iter", 0);
+        require(iter >= Crypto.MIN_ITER && iter <= Crypto.MAX_ITER);
+        byte[] salt = Crypto.unb64(Json.str(kdf, "salt", ""));
+        byte[] nonce = Crypto.unb64(Json.str(f, "nonce", ""));
+        require(salt.length == 16 && nonce.length == 12);
+        byte[] key = Crypto.deriveKey(password, salt, (int) iter);
+        byte[] data = null, secret = null, vk = null;
+        try {
+            data = Crypto.open(key, nonce, Crypto.unb64(Json.str(f, "data", "")), Crypto.AAD_EXPORT);
+            require(data.length == MARKER.length + 32 && Arrays.equals(Arrays.copyOf(data, MARKER.length), MARKER));
+            secret = Arrays.copyOfRange(data, MARKER.length, data.length);
+            vk = session.keyCopy();
+            MapOp op = wrap(session, vk, secret);
+            require(session.vault().signerValue(op.key.substring(3)).isEmpty());
+            return op;
+        } finally {
+            Crypto.wipe(key);
+            Crypto.wipe(vk);
+            Crypto.wipe(data);
+            Crypto.wipe(secret);
+        }
+    }
+
+    private static void require(boolean ok) {
+        if (!ok) throw new IllegalArgumentException("Unsupported signer request");
+    }
+
+    private static void visible(Object value, int max) {
+        require(value instanceof String);
+        String s = (String) value;
+        require(!s.isEmpty() && s.getBytes(StandardCharsets.UTF_8).length <= max);
+        for (int i = 0; i < s.length();) {
+            int c = s.codePointAt(i);
+            require(c != 0xfffd && c != 0x2028 && c != 0x2029 && Character.getType(c) != Character.FORMAT
+                    && Character.getType(c) != Character.SURROGATE && (!Character.isISOControl(c) || c == '\n'));
+            i += Character.charCount(c);
+        }
+    }
+
+    /** Validate before preview and again immediately before signing. */
+    public static Map<String,Object> parse(String raw, String hex, long now) throws GeneralSecurityException {
+        require(raw.length() <= 16384 && raw.getBytes(StandardCharsets.UTF_8).length <= 16384);
+        Map<String,Object> event = Json.obj(Json.parse(raw, true));
+        require(event != null && Long.valueOf(1).equals(event.get("kind")) && event.get("created_at") instanceof Long);
+        long created = (Long) event.get("created_at");
+        require(created >= now - 300 && created <= now + 30);
+        visible(event.get("content"), 4096);
+        List<Object> tags = Json.arr(event.get("tags"));
+        require(tags != null && tags.size() <= 32);
+        for (Object tag : tags) {
+            List<Object> parts = Json.arr(tag);
+            require(parts != null && !parts.isEmpty() && parts.size() <= 8);
+            for (Object part : parts) visible(part, 512);
+        }
+        if (event.containsKey("sig")) require("".equals(event.remove("sig")));
+        if (event.containsKey("id")) require(Crypto.hex(digest(event, hex)).equals(event.remove("id")));
+        require(event.size() == 4 || event.size() == 5 && hex.equals(event.get("pubkey")));
+        event.put("pubkey", hex);
+        return event;
+    }
+
+    /** JSON.stringify for NIP-01 must not apply the vault's HTML escaping. */
+    private static byte[] digest(Map<String,Object> event, String hex) throws GeneralSecurityException {
+        StringBuilder b = new StringBuilder();
+        Json.canonical(b, Arrays.asList(0, hex, event.get("created_at"), 1, event.get("tags"), event.get("content")));
+        return hash(b.toString());
+    }
+
+    public static String sign(Session session, String hex, String raw, long now) throws GeneralSecurityException {
+        Map<String,Object> event = parse(raw, hex, now);
+        byte[] id = digest(event, hex);
+        byte[] secret = read(session, hex);
+        try {
+            byte[] sig = secp256k1_schnorrsig_sign(CTX, id, secret, Crypto.random(32));
+            require(secp256k1_schnorrsig_verify(CTX, sig, id, Crypto.unhex(hex)) == 1);
+            event.put("id", Crypto.hex(id));
+            event.put("sig", Crypto.hex(sig));
+            return Json.write(event);
+        } finally {
+            Crypto.wipe(secret);
+        }
+    }
+
+    private static byte[] read(Session session, String hex) throws GeneralSecurityException {
+        byte[] data = Crypto.unb64(session.vault().signerValue("k." + url(Crypto.unhex(hex))));
+        require(data.length == 60);
+        byte[] vk = session.keyCopy();
+        byte[] secret = null;
+        try {
+            secret = Crypto.open(vk, Arrays.copyOf(data, 12), Arrays.copyOfRange(data, 12, 60), "solcrypt/nostr/v1/" + hex);
+            require(secret.length == 32 && hex.equals(Crypto.hex(pub(secret))));
+            byte[] out = secret;
+            secret = null;
+            return out;
+        } finally {
+            Crypto.wipe(secret);
+            Crypto.wipe(vk);
+        }
+    }
+
+    // BIP-173 Bech32 encoding specialized to the NIP-19 npub prefix and 32-byte payload.
+    public static String npub(String hex) {
+        require(hex.matches("[0-9a-f]{64}"));
+        String alphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+        StringBuilder out = new StringBuilder("npub1");
+        int check = 1;
+        for (int v : new int[]{3,3,3,3,0,14,16,21,2}) check = step(check, v);
+        int bits = 0, acc = 0;
+        for (byte v : Crypto.unhex(hex)) {
+            acc = (acc << 8) | (v & 255);
+            bits += 8;
+            while (bits >= 5) {
+                bits -= 5;
+                int word = (acc >>> bits) & 31;
+                out.append(alphabet.charAt(word));
+                check = step(check, word);
+            }
+        }
+        int last = (acc << (5 - bits)) & 31;
+        out.append(alphabet.charAt(last));
+        check = step(check, last);
+        for (int i = 0; i < 6; i++) check = step(check, 0);
+        check ^= 1;
+        for (int i = 5; i >= 0; i--) out.append(alphabet.charAt((check >>> (5 * i)) & 31));
+        return out.toString();
+    }
+
+    private static int step(int check, int v) {
+        int[] gen = {0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3};
+        int top = check >>> 25;
+        int next = ((check & 0x1ffffff) << 5) ^ v;
+        for (int j = 0; j < 5; j++) if (((top >>> j) & 1) != 0) next ^= gen[j];
+        return next;
+    }
+}

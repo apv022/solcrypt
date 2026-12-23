@@ -16,5 +16,6 @@ grep -q 'cp ../urlmatch/equivalent.txt "$OUT/res-extra/raw/equivalent.txt"' buil
   echo "build.sh must pack ../urlmatch/equivalent.txt as res/raw/equivalent.txt" >&2; exit 1; }
 unset _JAVA_OPTIONS JAVA_TOOL_OPTIONS 2>/dev/null || true
 javac -Xlint:all -Xlint:-options -Xlint:-serial -Xlint:-rawtypes -Xlint:-unchecked --release 8 -d "$OUT" \
-  $(find src/app/solcrypt/core test -name '*.java')
-java -cp "$OUT" app.solcrypt.test.Main ..
+  $(find src/app/solcrypt/core src/fr test -name '*.java')
+if [[ "$(uname -s)" == Linux ]]; then bash secp.sh jvm-linux; fi
+java -Djava.library.path=build/secp -cp "$OUT" app.solcrypt.test.Main ..

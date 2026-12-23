@@ -1,0 +1,299 @@
+package solcrypt
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/url"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/apv022/sol/sdk/go/sol"
+	"github.com/apv022/solcrypt/vault"
+	"github.com/btcsuite/btcd/btcec/v2"
+	"github.com/btcsuite/btcd/btcec/v2/schnorr"
+)
+
+type note struct {
+	Pub     string     `json:"pubkey,omitempty"`
+	Created int64      `json:"created_at"`
+	Kind    int        `json:"kind"`
+	Tags    [][]string `json:"tags"`
+	Content string     `json:"content"`
+	ID      string     `json:"id,omitempty"`
+	Sig     string     `json:"sig,omitempty"`
+}
+
+func visible(s string) bool {
+	for _, r := range s {
+		if r == utf8.RuneError || r == '\u2028' || r == '\u2029' || unicode.Is(unicode.Cf, r) || unicode.IsControl(r) && r != '\n' {
+			return false
+		}
+	}
+	return true
+}
+
+// Reject duplicates, null, case aliases, extra fields and trailing JSON before decoding.
+func fields(raw string, allowed ...string) bool {
+	if !utf8.ValidString(raw) || len(raw) > 16384 {
+		return false
+	}
+	d := json.NewDecoder(strings.NewReader(raw))
+	t, e := d.Token()
+	if e != nil || t != json.Delim('{') {
+		return false
+	}
+	left := map[string]bool{}
+	for _, k := range allowed {
+		left[k] = true
+	}
+	for d.More() {
+		k, e := d.Token()
+		if e != nil {
+			return false
+		}
+		key, ok := k.(string)
+		if !ok || !left[key] {
+			return false
+		}
+		delete(left, key)
+		var value json.RawMessage
+		if d.Decode(&value) != nil || string(value) == "null" {
+			return false
+		}
+	}
+	t, e = d.Token()
+	if e != nil || t != json.Delim('}') {
+		return false
+	}
+	_, e = d.Token()
+	return e == io.EOF
+}
+
+func parseNote(raw string, now time.Time) (note, error) {
+	var n note
+	if !fields(raw, "kind", "created_at", "tags", "content", "pubkey") || json.Unmarshal([]byte(raw), &n) != nil ||
+		n.Kind != 1 || n.Created < now.Unix()-300 || n.Created > now.Unix()+30 || n.Tags == nil || len(n.Tags) > 32 ||
+		n.Content == "" || len(n.Content) > 4096 || !visible(n.Content) || n.Pub != "" && keyName(n.Pub) == "" {
+		return note{}, denied
+	}
+	for _, tag := range n.Tags {
+		if len(tag) == 0 || len(tag) > 8 || tag[0] == "" {
+			return note{}, denied
+		}
+		for _, s := range tag {
+			if s == "" || len(s) > 512 || !visible(s) {
+				return note{}, denied
+			}
+		}
+	}
+	return n, nil
+}
+
+func (n note) digest() [32]byte {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode([]any{0, n.Pub, n.Created, n.Kind, n.Tags, n.Content})
+	return sha256.Sum256(bytes.TrimSuffix(b.Bytes(), []byte{'\n'}))
+}
+
+func (n note) sign(k *btcec.PrivateKey) (note, error) {
+	n.Pub = public(k).Hex
+	h := n.digest()
+	var aux [32]byte
+	rand.Read(aux[:])
+	sig, err := schnorr.Sign(k, h[:], schnorr.CustomNonce(aux))
+	if err != nil {
+		return note{}, denied
+	}
+	n.ID = hex.EncodeToString(h[:])
+	n.Sig = hex.EncodeToString(sig.Serialize())
+	return n, nil
+}
+
+type request struct {
+	Token, Client, Method string
+	Event                 *note
+	until                 time.Time
+	answer                chan any
+	resolved              bool
+	ctx                   context.Context
+}
+
+// All transitions are serialized by App.mu. No durable grant is created by approval.
+type signerState struct {
+	blocking map[string]bool // Local refusal starts before the encrypted feed write.
+	remote   *bunker
+	pending  *request
+	seen     map[string]time.Time
+	recent   map[string]bool
+}
+
+func (s *signerState) cancelPending() {
+	if s.pending != nil {
+		close(s.pending.answer)
+		s.pending = nil
+	}
+}
+func (s *signerState) cancelAll() {
+	s.cancelPending()
+	s.recent = nil
+	s.blocking = nil
+	if s.remote != nil {
+		s.remote.cancel()
+		s.remote = nil
+	}
+}
+func (s *signerState) cancelClient(client string) {
+	if s.remote != nil && s.remote.client == client {
+		s.remote.cancel()
+		s.remote = nil
+	}
+	if s.pending != nil && s.pending.Client == client {
+		s.cancelPending()
+	}
+}
+
+func validClient(client string) bool {
+	if strings.HasPrefix(client, "remote:") {
+		return keyName(client[7:]) != ""
+	}
+	u, e := url.Parse(client)
+	return e == nil && len(client) < 300 && u.Scheme == "https" && u.Hostname() != "" && client == "https://"+u.Host && u.User == nil && visible(client)
+}
+
+func (a *App) nostrRequest(ctx context.Context, c sol.Call) (any, error) {
+	var in struct{ Origin, Method, ID, Event string }
+	if !a.localHuman(c) || len(c.Args) > 32768 || c.Decode(&in) != nil || !strings.HasPrefix(in.Origin, "https://") || !validClient(in.Origin) || len(in.ID) != 32 {
+		return nil, denied
+	}
+	if _, e := hex.DecodeString(in.ID); e != nil || strings.ToLower(in.ID) != in.ID || in.Method != "sign_event" && in.Method != "get_public_key" {
+		return nil, denied
+	}
+	return a.queue(ctx, in.Origin, in.Method, in.ID, in.Event)
+}
+
+func (a *App) queue(ctx context.Context, client, method, id, raw string) (any, error) {
+	if err := a.fresh(ctx); err != nil {
+		return nil, denied
+	}
+	now := a.now()
+	p := &request{ctx: ctx, Client: client, Method: method, Token: vault.RandomHex(16), until: now.Add(requestTTL), answer: make(chan any, 1)}
+	switch method {
+	case "sign_event":
+		n, e := parseNote(raw, now)
+		if e != nil {
+			return nil, denied
+		}
+		p.Event = &n
+	case "connect", "get_public_key":
+		if raw != "" {
+			return nil, denied
+		}
+	default:
+		return nil, denied
+	}
+	a.mu.Lock()
+	s := &a.signer
+	if s.seen == nil {
+		s.seen = make(map[string]time.Time)
+	}
+	for k, t := range s.seen {
+		if now.After(t) {
+			delete(s.seen, k)
+		}
+	}
+	replay := client + "\x00" + id
+	if ctx.Err() != nil || a.vk == nil || s.pending != nil || s.blocking[client] || a.st.SignerRecord(blockName(client)) != "" || len(s.seen) >= 1024 || !s.seen[replay].IsZero() {
+		a.mu.Unlock()
+		return nil, denied
+	}
+	s.seen[replay] = now.Add(10 * time.Minute)
+	expired := make(chan struct{})
+	stop := a.clock.AfterFunc(requestTTL, func() { close(expired) })
+	defer stop()
+	s.pending = p
+	epoch := a.lockEpoch
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if s.pending == p {
+			s.cancelPending()
+		}
+	}()
+	select {
+	case <-ctx.Done():
+		return nil, denied
+	case <-expired:
+		return nil, denied
+	case out := <-p.answer:
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if s.pending != p || out == nil || ctx.Err() != nil || epoch != a.lockEpoch || a.st == nil || a.st.SignerRecord(blockName(client)) != "" || !a.now().Before(p.until) {
+			return nil, denied
+		}
+		return out, nil
+	}
+}
+
+func (a *App) approve(ctx context.Context, st *vault.State, vk []byte, in ownerInput) (any, error) {
+	if err := a.fresh(ctx); err != nil {
+		return nil, denied
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	p := a.signer.pending
+	if a.st != st || p == nil || p.resolved || p.ctx.Err() != nil || in.Token != p.Token || !a.now().Before(p.until) || st.SignerRecord(blockName(p.Client)) != "" || ctx.Err() != nil {
+		return nil, denied
+	}
+	k, err := readKey(st, vk, in.Key)
+	if err != nil {
+		return nil, denied
+	}
+	defer k.Zero()
+	var out any = in.Key
+	if p.Event != nil {
+		if p.Event.Pub != "" && p.Event.Pub != in.Key {
+			return nil, denied
+		}
+		out, err = p.Event.sign(k)
+		if err != nil {
+			return nil, denied
+		}
+	}
+	if a.signer.recent == nil {
+		a.signer.recent = map[string]bool{}
+	}
+	if len(a.signer.recent) < 128 {
+		a.signer.recent[p.Client] = true
+	}
+	p.resolved = true
+	p.answer <- out
+	return true, nil
+}
+
+func verify(n note) bool {
+	h := n.digest()
+	if n.ID != hex.EncodeToString(h[:]) || keyName(n.Pub) == "" || len(n.Sig) != 128 {
+		return false
+	}
+	b, _ := hex.DecodeString(n.Pub)
+	pk, err := schnorr.ParsePubKey(b)
+	if err != nil {
+		return false
+	}
+	b, err = hex.DecodeString(n.Sig)
+	if err != nil {
+		return false
+	}
+	sig, err := schnorr.ParseSignature(b)
+	return err == nil && sig.Verify(h[:], pk)
+}

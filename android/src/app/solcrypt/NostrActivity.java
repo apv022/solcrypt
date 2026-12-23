@@ -1,0 +1,178 @@
+package app.solcrypt;
+
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.SystemClock;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+
+import java.security.MessageDigest;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import app.solcrypt.core.Crypto;
+import app.solcrypt.core.Json;
+import app.solcrypt.core.Nostr;
+import app.solcrypt.core.Session;
+
+/** NIP-55. No callback URLs, clipboard responses, background grants or caller-supplied package. */
+public class NostrActivity extends BaseActivity {
+    private final Handler timer = new Handler(android.os.Looper.getMainLooper());
+    private String client, id, method, raw;
+    private Session session;
+    private long epoch, deadline;
+    private EditText password;
+    private boolean busy;
+    private final boolean creating = this instanceof NostrCreateActivity;
+    private static final Map<String,Long> seen = new LinkedHashMap<>();
+
+    private String caller() throws Exception {
+        String name = getCallingPackage();
+        if (name == null || getCallingActivity() == null || !name.equals(getCallingActivity().getPackageName()))
+            throw new SecurityException();
+        Signature[] certs = getPackageManager().getPackageInfo(name, PackageManager.GET_SIGNATURES).signatures;
+        if (certs == null || certs.length != 1) throw new SecurityException();
+        return "android:" + name + ":" + Crypto.hex(MessageDigest.getInstance("SHA-256").digest(certs[0].toByteArray()));
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        session = repo.session();
+        epoch = session.epoch();
+        deadline = SystemClock.elapsedRealtime() + 60000;
+        try {
+            if (state != null || repo.vault() == null) throw new SecurityException();
+            LinearLayout col = Ui.column(this);
+            int pad = Ui.dp(this, 20);
+            col.setPadding(pad, pad, pad, pad);
+            ScrollView scroll = new ScrollView(this);
+            scroll.addView(col);
+            setContentView(scroll);
+            password = Ui.input(this, "Vault master password", true);
+            password.setSaveEnabled(false);
+            password.setFilterTouchesWhenObscured(true);
+            if (creating) {
+                col.addView(Ui.title(this, "Create a new Nostr identity"));
+                col.addView(password);
+                button(col, "Create identity", null, false);
+            } else {
+                Intent in = getIntent();
+                client = caller();
+                id = in.getStringExtra("id");
+                if (id != null && !id.matches("[A-Za-z0-9._:-]{1,128}")) { id = null; throw new SecurityException(); }
+                if (!Intent.ACTION_VIEW.equals(in.getAction()) || !"nostrsigner".equals(in.getScheme())
+                        || in.hasExtra("callbackUrl") || in.getClipData() != null || Nostr.blocked(repo.vault(), client))
+                    throw new SecurityException();
+                // Quartz passes raw JSON. Decoding % escapes or dropping a # fragment would change the note.
+                String uri = in.getData().toString();
+                if (!uri.startsWith("nostrsigner:") || uri.length() > 16400) throw new SecurityException();
+                raw = uri.substring("nostrsigner:".length());
+                method = in.getStringExtra("type");
+                boolean sign = "sign_event".equals(method);
+                if (!sign && !("get_public_key".equals(method) && raw.isEmpty())) throw new SecurityException();
+                String current = in.getStringExtra("current_user");
+                col.addView(Ui.title(this, sign ? "Sign one public text note" : "Share a public key"));
+                col.addView(Ui.text(this, client, 15, R.color.text));
+                if (sign) {
+                    if (!repo.vault().nostrKeys().contains(current)) throw new SecurityException();
+                    String preview = Json.write(Nostr.parse(raw, current, System.currentTimeMillis()/1000));
+                    col.addView(Ui.text(this, preview, 16, R.color.text));
+                }
+                if (id != null || sign) {
+                    java.util.Iterator<Long> times = seen.values().iterator();
+                    while (times.hasNext()) if (times.next() <= SystemClock.elapsedRealtime()) times.remove();
+                    String replay = client + ":" + (id != null ? id :
+                            Crypto.hex(MessageDigest.getInstance("SHA-256").digest(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+                    if (seen.containsKey(replay) || seen.size() >= 1024) throw new SecurityException();
+                    seen.put(replay, deadline + 300000);
+                }
+                col.addView(password);
+                for (String hex : repo.vault().nostrKeys()) {
+                    if (!sign || hex.equals(current)) {
+                        col.addView(Ui.text(this, hex, 14, R.color.text));
+                        button(col, "Approve once with this key", hex, false);
+                    }
+                }
+                button(col, "Block this app", null, true);
+            }
+            Button deny = Ui.flat(this, "Cancel");
+            deny.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { reject(); } });
+            col.addView(deny);
+            timer.postDelayed(new Runnable() { public void run() { reject(); } }, 60000);
+        } catch (Exception | LinkageError e) { reject(); }
+    }
+
+    private void button(LinearLayout col, String label, final String key, final boolean block) {
+        Button b = Ui.button(this, label, !block);
+        b.setFilterTouchesWhenObscured(true);
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View view) {
+                if (busy || !isResumedNow() || !hasWindowFocus()) return;
+                busy = true;
+                final String pw = password.getText().toString();
+                password.setText("");
+                repo.bg.execute(new Runnable() {
+                    public void run() {
+                        try {
+                            repo.checkPassword(pw, false);
+                            runOnUiThread(new Runnable() { public void run() { complete(key, block); } });
+                        } catch (Exception e) {
+                            runOnUiThread(new Runnable() { public void run() { reject(); } });
+                        }
+                    }
+                });
+            }
+        });
+        col.addView(b);
+    }
+
+    private void complete(String key, boolean block) {
+        try {
+            synchronized (session) {
+                if (isFinishing() || isDestroyed() || !isResumedNow() || !hasWindowFocus()
+                        || session != repo.session() || epoch != session.epoch() || repo.vault() == null
+                        || SystemClock.elapsedRealtime() >= deadline) throw new SecurityException();
+                if (creating) {
+                    repo.commit(Collections.singletonList(Nostr.create(session)));
+                    finish();
+                    return;
+                }
+                if (!client.equals(caller()) || Nostr.blocked(repo.vault(), client)) throw new SecurityException();
+                if (block) {
+                    repo.commit(Collections.singletonList(Nostr.block(repo.vault(), client)));
+                    reject();
+                    return;
+                }
+                Intent out = new Intent().putExtra("id", id);
+                if ("sign_event".equals(method)) {
+                    String signed = Nostr.sign(session, key, raw, System.currentTimeMillis()/1000);
+                    out.putExtra("event", signed);
+                    out.putExtra("result", Json.str(Json.obj(Json.parse(signed)), "sig", ""));
+                } else {
+                    out.putExtra("result", key).putExtra("package", getPackageName());
+                }
+                setResult(RESULT_OK, out);
+                finish();
+            }
+        } catch (Exception | LinkageError e) { reject(); }
+    }
+
+    private void reject() {
+        if (!isFinishing() && !isDestroyed()) {
+            setResult(RESULT_OK, new Intent().putExtra("rejected", true).putExtra("id", id));
+            finish();
+        }
+    }
+
+    @Override boolean touchOnResume() { return creating; }
+    @Override void backToMain() { reject(); }
+    @Override public void onBackPressed() { reject(); }
+    @Override protected void onDestroy() { timer.removeCallbacksAndMessages(null); super.onDestroy(); }
+}

@@ -1,0 +1,248 @@
+package solcrypt
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/apv022/sol/sdk/go/sol"
+	"github.com/apv022/solcrypt/vault"
+	"github.com/btcsuite/btcd/btcec/v2/schnorr"
+)
+
+const owner = "solcrypt.nostr"
+const requester = "solcrypt.nostr_request"
+const site = "https://client.example"
+
+func createTestIdentity(t *testing.T, a *App) string {
+	t.Helper()
+	call(t, a, "solcrypt.setup", map[string]string{"password": pw})
+	r := call(t, a, owner, map[string]string{"op": "create", "password": pw}).obj(t)
+	if len(r) != 2 || !strings.HasPrefix(r["Npub"].(string), "npub1") {
+		t.Fatal("identity output")
+	}
+	return r["Hex"].(string)
+}
+
+func TestNostrBackupAndSync(t *testing.T) {
+	e := newEnv(t)
+	a := e.a1
+	pub := createTestIdentity(t, a)
+	call(t, e.a2, "solcrypt.unlock", map[string]string{"password": pw})
+	for _, app := range []*App{a, e.a2} {
+		r := call(t, app, owner, map[string]string{"op": "review"})
+		if !bytes.Contains(r.body, []byte(pub)) {
+			t.Fatal("missing synced key")
+		}
+		if len(call(t, app, "solcrypt.list", nil).arr(t)) != 0 {
+			t.Fatal("visible item")
+		}
+	}
+	args := map[string]string{"op": "backup", "key": pub, "password": "incorrect", "passphrase": "dummy-passphrase"}
+	if raw(a, owner, args, opts{}).code == 200 {
+		t.Fatal("reauthentication")
+	}
+	args["password"] = pw
+	backup := call(t, a, owner, args)
+	other := newEnv(t).a1
+	call(t, other, "solcrypt.setup", map[string]string{"password": pw})
+	restore := map[string]string{"op": "restore", "password": pw, "passphrase": "incorrect", "backup": string(backup.body)}
+	if raw(other, owner, restore, opts{}).code == 200 {
+		t.Fatal("wrong backup password")
+	}
+	restore["passphrase"] = args["passphrase"]
+	if call(t, other, owner, restore).obj(t)["Hex"] != pub {
+		t.Fatal("wrong restored key")
+	}
+	if raw(other, owner, restore, opts{}).code == 200 {
+		t.Fatal("duplicate")
+	}
+	for _, s := range e.feedBodies(t, FeedVault) {
+		if strings.Contains(s, pub) || strings.Contains(s, "s.nk.") {
+			t.Fatal("plaintext feed")
+		}
+	}
+	for _, op := range []string{"create", "backup", "restore", "approve", "review", "revoke"} {
+		args["op"] = op
+		for _, o := range []opts{{peer: true}, {dry: true}} {
+			if raw(a, owner, args, o).code == 200 {
+				t.Fatal("caller bypass")
+			}
+		}
+	}
+	for _, caller := range []sol.Caller{{Self: true, Person: a.me, Device: a.dev, Agent: "agent"}, {Self: true, Person: a.me, Device: "elsewhere"}, {Self: true, Device: a.dev, Person: "other"}} {
+		if a.localHuman(sol.Call{Caller: caller}) {
+			t.Fatal("authority bypass")
+		}
+	}
+}
+
+func pending(t *testing.T, a *App) string {
+	t.Helper()
+	var token string
+	waitFor(t, func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.signer.pending == nil {
+			return false
+		}
+		token = a.signer.pending.Token
+		return true
+	})
+	return token
+}
+
+func TestNostrDecision(t *testing.T) {
+	e := newEnv(t)
+	a := e.a1
+	pub := createTestIdentity(t, a)
+	call(t, e.a2, "solcrypt.unlock", map[string]string{"password": pw})
+	for _, op := range []string{"deny", "get", "sign", "lock", "timeout", "revoke"} {
+		args := map[string]string{"origin": site, "method": "get_public_key", "id": vault.RandomHex(16)}
+		if op == "sign" {
+			b, _ := json.Marshal(note{Kind: 1, Content: "<&> ☀", Created: a.now().Unix(), Tags: [][]string{{"t", "example"}}})
+			args["method"] = "sign_event"
+			args["event"] = string(b)
+		}
+		done := make(chan result, 1)
+		go func() { done <- raw(a, requester, args, opts{}) }()
+		token := pending(t, a)
+		decision := map[string]string{"op": "approve", "token": token, "key": pub, "password": pw}
+		switch op {
+		case "deny":
+			decision["op"] = "deny"
+			call(t, a, owner, decision)
+		case "get", "sign":
+			call(t, a, owner, decision)
+		case "lock":
+			a.lock()
+			call(t, a, "solcrypt.unlock", map[string]string{"password": pw})
+		case "timeout":
+			e.clk.advance(requestTTL)
+		case "revoke":
+			call(t, e.a2, owner, map[string]string{"op": "revoke", "client": site, "password": pw})
+			_ = a.fresh(context.Background())
+		}
+		select {
+		case r := <-done:
+			switch op {
+			case "get":
+				if string(bytes.TrimSpace(r.body)) != `"`+pub+`"` {
+					t.Fatal("pubkey response")
+				}
+			case "sign":
+				var n note
+				if json.Unmarshal(r.body, &n) != nil || n.Pub != pub || n.Content != "<&> ☀" {
+					t.Fatal("signed event")
+				}
+				if !verify(n) {
+					t.Fatal("bad signature")
+				}
+			default:
+				if r.code == 200 {
+					t.Fatal("released after " + op)
+				}
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("still pending", op)
+		}
+		if raw(a, owner, decision, opts{}).code == 200 || raw(a, requester, args, opts{}).code == 200 {
+			t.Fatal("replay")
+		}
+	}
+	a.lock()
+	call(t, a, "solcrypt.unlock", map[string]string{"password": pw})
+	if raw(a, requester, map[string]string{"origin": site, "method": "get_public_key", "id": vault.RandomHex(16)}, opts{}).code == 200 {
+		t.Fatal("block lost")
+	}
+}
+
+func TestNostrReject(t *testing.T) {
+	now := time.Unix(1000, 0)
+	valid := `{"kind":1,"tags":[],"content":"hello","created_at":1000}`
+	if _, e := parseNote(valid, now); e != nil {
+		t.Fatal("valid rejected")
+	}
+	for _, pair := range [][2]string{{"kind", "KIND"}, {"1,", "22242,"}, {"1,", "23194,"}, {"1,", "24133,"}, {"1,", "4,"}, {"1,", `1,"kind":1,`}, {"1,", `1,"sig":"x",`}, {"[]", "null"}, {"[]", "[null]"}, {"[]", "[[null]]"}, {"1000", "0"}, {"hello", `\u202e`}, {"hello", strings.Repeat("x", 4097)}, {"hello", `\ud800`}, {"}", "}{}"}} {
+		if _, e := parseNote(strings.Replace(valid, pair[0], pair[1], 1), now); e == nil {
+			t.Fatal("accepted malformed note")
+		}
+	}
+	for _, origin := range []string{"http://a", "https://x@y", "https://x/a", "https://x#y", "null", "https://"} {
+		if validClient(origin) {
+			t.Fatal("bad origin")
+		}
+	}
+}
+
+func TestBIP340VectorZero(t *testing.T) {
+	var v struct{ Pub, Npub, ID, Sig, Sealed string }
+	b, err := os.ReadFile("testdata/nostr.json")
+	if err != nil || json.Unmarshal(b, &v) != nil {
+		t.Fatal("fixture")
+	}
+	n := note{Pub: v.Pub, Created: 1000, Kind: 1, Tags: [][]string{{"t", "dummy"}}, Content: "<&> ☀"}
+	h := n.digest()
+	if hex.EncodeToString(h[:]) != v.ID {
+		t.Fatal("canonical hash")
+	}
+	raw := make([]byte, 32)
+	raw[31] = 3
+	k, e := scalar(raw)
+	if e != nil {
+		t.Fatal("scalar")
+	}
+	defer k.Zero()
+	blob, err := vault.Seal(make([]byte, 32), make([]byte, 12), raw, "solcrypt/nostr/v1/"+v.Pub)
+	if err != nil || vault.B64.EncodeToString(blob) != v.Sealed || public(k).Npub != v.Npub || public(k).Hex != v.Pub {
+		t.Fatal("cross-language identity")
+	}
+	sig, e := schnorr.Sign(k, make([]byte, 32), schnorr.CustomNonce([32]byte{}))
+	if e != nil || hex.EncodeToString(sig.Serialize()) != v.Sig {
+		t.Fatal("BIP340 vector 0")
+	}
+}
+
+func TestRevokeBeforeFeedAcknowledgement(t *testing.T) {
+	a := newEnv(t).a1
+	createTestIdentity(t, a)
+	st, _ := a.state()
+	remote := "remote:" + strings.Repeat("a", 64)
+	for _, client := range []string{site, remote} {
+		if !a.beginRevoke(st, client) {
+			t.Fatal("could not start block")
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { _, err := a.queue(ctx, client, "get_public_key", vault.RandomHex(16), ""); done <- err }()
+		select {
+		case err := <-done:
+			if err != denied {
+				t.Fatal("request not denied")
+			}
+		case <-time.After(2 * time.Second):
+			cancel()
+			t.Fatal("admitted request while revoke was awaiting persistence")
+		}
+		cancel()
+	}
+	a.lock()
+	call(t, a, "solcrypt.unlock", map[string]string{"password": pw})
+	if a.beginRevoke(st, site) {
+		t.Fatal("stale revoke touched a fresh session")
+	}
+}
+
+func TestSignerBackupRejectsShortUnicodePassphrase(t *testing.T) {
+	a := newEnv(t).a1
+	key := createTestIdentity(t, a)
+	args := map[string]string{"op": "backup", "password": pw, "passphrase": "🌿🌿🌿", "key": key}
+	if raw(a, owner, args, opts{}).code == 200 {
+		t.Fatal("accepted three-character passphrase")
+	}
+}

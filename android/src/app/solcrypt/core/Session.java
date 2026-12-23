@@ -16,6 +16,9 @@ public final class Session {
     private final List<VaultEntry> entries = new ArrayList<>();
     private final Clock clock;
     private byte[] vk;
+    private long epoch;
+    /** Changes even on an immediate lock and unlock. */
+    public synchronized long epoch() { return epoch; }
     private Keyring current;
     private final Vault vault;
     private int corrupt;
@@ -129,6 +132,7 @@ public final class Session {
 
     /** Wipes the key and every decrypted value. */
     public synchronized void lock() {
+        epoch++;
         Crypto.wipe(vk);
         vk = null;
         vault.wipe();

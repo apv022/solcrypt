@@ -35,6 +35,9 @@ abstract class BaseActivity extends Activity implements Repo.Listener {
     /** True for screens that show vault data (they finish when the vault locks). */
     boolean needsVault() { return true; }
 
+    // A third-party intent alone is never evidence of owner activity.
+    boolean touchOnResume() { return true; }
+
     /** Whether the activity is in the foreground (between onResume and onPause). */
     boolean isResumedNow() { return resumed; }
 
@@ -46,7 +49,7 @@ abstract class BaseActivity extends Activity implements Repo.Listener {
             backToMain();
             return;
         }
-        repo.touch();
+        if (touchOnResume()) repo.touch();
         repo.nudge();
     }
 

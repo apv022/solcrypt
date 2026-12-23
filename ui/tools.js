@@ -1,3 +1,4 @@
+import { nostrPanel, wireNostr } from '/nostr.js';
 // The generator, health report and settings screens. Each control calls an action
 // (solcrypt.generate, health, settings, change_password, import, export, lock); the generator's
 // options are a UI preference kept in localStorage, its output is kept only in memory.
@@ -166,6 +167,7 @@ function drawSettings(focus) {
         <label class="opt"><span class="opt-text">Clear copied secrets<small>Only if the clipboard still holds them</small></span><select data-set="clip_clear">${opt(CLIP, st.clip_clear ?? 30, 's')}</select></label>
         <div class="opt"><span class="opt-text">Lock now<small>Ctrl+L</small></span><button type="button" data-s="lock"><sol-icon name="lock"></sol-icon>Lock</button></div>
       </div>
+      ${nostrPanel()}
       <h3 class="group-title">Browser extension</h3>
       <details class="group browser-setup">
         <summary>Save and fill passwords in Brave or Chromium</summary>
@@ -372,6 +374,7 @@ async function downloadExtension(button) {
 }
 
 function wireSettings(root) {
+  wireNostr(root);
   root.addEventListener('change', async (e) => {
     if (state.view.kind !== 'settings') return;
     if (e.target.id === 'ext-browser') updateBrowserGuide();

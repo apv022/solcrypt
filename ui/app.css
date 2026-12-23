@@ -417,3 +417,6 @@ kbd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; 
 .browser-setup code { user-select: all; background: var(--surface-2); }
 .browser-setup #ext-register, .browser-setup #helper-build:not(:empty) { display: block; padding: var(--space-2); }
 .browser-setup select { margin-inline-start: var(--space-2); }
+
+#nostr-review { overflow-wrap: anywhere; padding: 1rem; }
+#nostr-review pre { white-space: pre-wrap; unicode-bidi: plaintext; }
