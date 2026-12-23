@@ -275,3 +275,4 @@ with a disposable identity before relying on device interoperability.
 - Compare browser and direct updater status on a failed synthetic check without logging receipt data.
 - Chromium native messaging requires an object envelope. Keep a single strict field and ordered four-string payload.
 - Exercise browser Load unpacked through the visible developer controls in the disposable profile. Check activation after runtime.reload.
+- Xvfb uses a disposable Openbox session so the GTK picker receives the selected managed path.

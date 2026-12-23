@@ -93,6 +93,9 @@ def answer(page, keys):
     subprocess.run(['xdotool','windowfocus',win,'key',*keys], check=True)
     time.sleep(2)
 
+# Give GTK dialogs a window manager on the isolated X server.
+assert os.environ.get('GITHUB_ACTIONS')=='true'
+wm=subprocess.Popen(['openbox'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 with sync_playwright() as pw:
     browser = pw.chromium.launch_persistent_context(str(profile),
         executable_path=os.environ['UPDATE_CHROME'], headless=False,
@@ -106,15 +109,27 @@ with sync_playwright() as pw:
     if dev.get_attribute('aria-pressed') != 'true' and dev.get_attribute('aria-checked') != 'true':
         dev.click()
     manager.locator('extensions-toolbar #loadUnpacked').click(no_wait_after=True)
-    manager.wait_for_timeout(1400)
+    manager.wait_for_timeout(1600)
+    def dialog():
+        title = subprocess.check_output(['xdotool','getactivewindow','getwindowname']).decode().strip()
+        print('Active window',title[:80],flush=True)
+        return title
+    dialog()
     def key(*keys):
         subprocess.run(['xdotool','key',*keys],check=True)
         manager.wait_for_timeout(500)
-    key('ctrl+l')
+    key('ctrl+l','ctrl+a')
     subprocess.run(['xdotool','type','--delay','4',str(ext)],check=True)
     key('Return')
+    manager.wait_for_timeout(800)
+    for accept in ('alt+o','alt+s','Return'):
+        if manager.locator('extensions-item').count() or 'Extensions -' in dialog():
+            break
+        key(accept)
+    manager.wait_for_timeout(1000)
     if not manager.locator('extensions-item').count():
-        key('Return')
+        print('Picker state',manager.locator('extensions-load-error').all_inner_texts(),flush=True)
+        dialog()
     print('Load unpacked',manager.locator('extensions-item').all_inner_texts(),flush=True)
     # Intercept the synthetic form locally. No test credential may leave the fixture.
     browser.route('https://**/*', lambda route: route.fulfill(content_type='text/html',
