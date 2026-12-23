@@ -35,4 +35,7 @@ adb install ../../android/build/solcrypt.apk
 adb install client.apk
 adb install amethyst.apk
 adb shell am instrument -w test.nip55/app.solcrypt.Seed
-python3 smoke.py
+python3 smoke.py || {
+  adb logcat -d -s FixtureCheck:D | tail -15
+  exit 1
+}

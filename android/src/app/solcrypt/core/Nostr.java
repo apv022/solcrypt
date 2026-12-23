@@ -204,14 +204,20 @@ public final class Nostr {
 
     /** Validate before preview and again immediately before signing. */
     public static Map<String,Object> parse(String raw, String hex, long now) throws GeneralSecurityException {
+        return parse(raw, hex, now, false);
+    }
+
+    public static Map<String,Object> parse(String raw, String hex, long now, boolean profileFollowup) throws GeneralSecurityException {
         require(raw.length() <= 16384 && raw.getBytes(StandardCharsets.UTF_8).length <= 16384);
         Map<String,Object> event = Json.obj(Json.parse(raw, true));
-        require(event != null && (Long.valueOf(0).equals(event.get("kind")) || Long.valueOf(1).equals(event.get("kind"))) && event.get("created_at") instanceof Long);
+        boolean emptyList = profileFollowup && event != null && Long.valueOf(10011).equals(event.get("kind"));
+        require(event != null && (emptyList || Long.valueOf(0).equals(event.get("kind")) || Long.valueOf(1).equals(event.get("kind"))) && event.get("created_at") instanceof Long);
         long created = (Long) event.get("created_at");
         require(created >= now - 300 && created <= now + 30);
-        visible(event.get("content"), 4096);
+        if (emptyList) require("".equals(event.get("content")));
+        else visible(event.get("content"), 4096);
         List<Object> tags = Json.arr(event.get("tags"));
-        require(tags != null && tags.size() <= 32);
+        require(tags != null && tags.size() <= 32 && (!emptyList || tags.isEmpty()));
         for (Object tag : tags) {
             List<Object> parts = Json.arr(tag);
             require(parts != null && !parts.isEmpty() && parts.size() <= 8);
@@ -233,7 +239,11 @@ public final class Nostr {
     }
 
     public static String sign(Session session, String hex, String raw, long now) throws GeneralSecurityException {
-        Map<String,Object> event = parse(raw, hex, now);
+        return sign(session, hex, raw, now, false);
+    }
+
+    public static String sign(Session session, String hex, String raw, long now, boolean profileFollowup) throws GeneralSecurityException {
+        Map<String,Object> event = parse(raw, hex, now, profileFollowup);
         byte[] id = digest(event, hex);
         byte[] secret = read(session, hex);
         try {

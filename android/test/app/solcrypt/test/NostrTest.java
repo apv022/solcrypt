@@ -80,6 +80,13 @@ final class NostrTest {
                 String malformed = Json.write(Json.map("kind",0,"created_at",1000,"content",bad,"tags",Collections.emptyList()));
                 T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(malformed,pub,1000),"unsafe metadata");
             }
+            String empty = Json.write(Json.map("kind",10011,"created_at",1000,"content","","tags",Collections.emptyList()));
+            T.throwsA(IllegalArgumentException.class, () -> Nostr.sign(s,pub,empty,1000),"standalone identity list");
+            for (String bad : Arrays.asList(empty.replace("[]","[[\"i\",\"github:fake\"]]"), empty.replace("\"\"", "\"payload\""), empty.replace("10011","10002"))) {
+                T.throwsA(IllegalArgumentException.class, () -> Nostr.sign(s,pub,bad,1000,true),"expanded follow-up");
+            }
+            Map<String,Object> clear = Json.obj(Json.parse(Nostr.sign(s,pub,empty,1000,true)));
+            T.check(Long.valueOf(10011).equals(clear.get("kind")), "empty external identities");
             String backup = Nostr.backup(s, pub, "second disposable");
             Session other = new Session(new Clock("secondary"));
             other.setup("other dummy", Crypto.MIN_ITER);

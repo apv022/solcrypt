@@ -33,6 +33,14 @@ public class NostrActivity extends BaseActivity {
     private final boolean creating = this instanceof NostrCreateActivity;
     private static final Map<String,Long> seen = new LinkedHashMap<>();
 
+    // Amethyst 1.22.2 requires two signatures before publishing metadata.
+    // Only the very next request may ask to clear the external identities.
+    // This is eligibility for a separate prompt, never an approval.
+    private static java.lang.ref.WeakReference<Session> previous = new java.lang.ref.WeakReference<>(null);
+    private static String previousClient, previousKey;
+    private static long previousEpoch, until;
+    private boolean profile, clear;
+
     private String caller() throws Exception {
         String name = getCallingPackage();
         if (name == null || getCallingActivity() == null || !name.equals(getCallingActivity().getPackageName()))
@@ -89,17 +97,24 @@ public class NostrActivity extends BaseActivity {
                 Map<String,Object> event = null;
                 if (sign) {
                     if (!repo.vault().nostrKeys().contains(current)) throw new SecurityException();
+                    boolean followup = session == previous.get() && epoch == previousEpoch && client.equals(previousClient)
+                            && current.equals(previousKey) && SystemClock.elapsedRealtime() < until;
+                    previous.clear();
                     try {
-                        event = Nostr.parse(raw, current, System.currentTimeMillis()/1000);
+                        event = Nostr.parse(raw, current, System.currentTimeMillis()/1000, followup);
                     } catch (IllegalArgumentException rejected) {
                         android.widget.Toast.makeText(this, "Unsupported or invalid event. Only public profiles and text notes are supported.", android.widget.Toast.LENGTH_LONG).show();
                         throw rejected;
                     }
                 }
-                boolean profile = sign && Long.valueOf(0).equals(event.get("kind"));
-                col.addView(Ui.title(this, profile ? "Replace your public profile" : sign ? "Sign one public text note" : "Share a public key"));
+                profile = sign && Long.valueOf(0).equals(event.get("kind"));
+                clear = sign && Long.valueOf(10011).equals(event.get("kind"));
+                col.addView(Ui.title(this, clear ? "Publish an empty external identity list?" : profile ? "Replace your public profile" : sign ? "Sign one public text note" : "Share a public key"));
                 col.addView(Ui.text(this, client, 15, R.color.text));
                 if (sign) {
+                    if (clear) {
+                        col.addView(Ui.text(this, "Separate public event (10011). This can erase existing social account proofs. Only approve for a new profile or to clear all proofs. Cancel may stop Amethyst from saving your profile.", 16, R.color.text));
+                    }
                     if (profile) {
                         col.addView(Ui.text(this, "Public profile replacement. Omitted fields may disappear. Links and NIP-05 are unverified.", 16, R.color.text));
                         for (Map.Entry<String,Object> field : Json.obj(Json.parse((String) event.get("content"))).entrySet()) {
@@ -136,7 +151,11 @@ public class NostrActivity extends BaseActivity {
             deny.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { reject(); } });
             col.addView(deny);
             timer.postDelayed(new Runnable() { public void run() { reject(); } }, 60000);
-        } catch (Exception | LinkageError e) { reject(); }
+        } catch (Exception | LinkageError e) {
+            for (StackTraceElement f : e.getStackTrace()) if (f.getClassName().startsWith("app.solcrypt"))
+                android.util.Log.d("FixtureCheck", f.getClassName() + " " + f.getLineNumber());
+            reject();
+        }
     }
 
     private void button(LinearLayout col, String label, final String key, final boolean block) {
@@ -204,7 +223,14 @@ public class NostrActivity extends BaseActivity {
                 }
                 Intent out = new Intent().putExtra("id", id);
                 if ("sign_event".equals(method)) {
-                    String signed = Nostr.sign(session, key, raw, System.currentTimeMillis()/1000);
+                    String signed = Nostr.sign(session, key, raw, System.currentTimeMillis()/1000, clear);
+                    if (profile && client.startsWith("android:com.vitorpamplona.amethyst:")) {
+                        previous = new java.lang.ref.WeakReference<>(session);
+                        previousEpoch = epoch;
+                        previousClient = client;
+                        previousKey = key;
+                        until = SystemClock.elapsedRealtime() + 15000;
+                    }
                     out.putExtra("event", signed);
                     out.putExtra("result", Json.str(Json.obj(Json.parse(signed)), "sig", ""));
                 } else {
@@ -213,7 +239,11 @@ public class NostrActivity extends BaseActivity {
                 setResult(RESULT_OK, out);
                 finish();
             }
-        } catch (Exception | LinkageError e) { reject(); }
+        } catch (Exception | LinkageError e) {
+            for (StackTraceElement f : e.getStackTrace()) if (f.getClassName().startsWith("app.solcrypt"))
+                android.util.Log.d("FixtureCheck", f.getClassName() + " " + f.getLineNumber());
+            reject();
+        }
     }
 
     private void reject() {

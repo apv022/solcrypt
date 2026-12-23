@@ -295,3 +295,4 @@ Existing backup pickers remain user-directed. No stored passphrase or folder acc
 - Match the New button exactly in the emulator. Amethyst sends separate external identity claims (10011) after profile metadata. Decline those even when empty.
 - Exercise the installed offline Amethyst profile editor with a disposable npub deep link and verify local readback.
 - Bound profile URL hosts before matching and reject invalid host labels. No URL is fetched.
+- Amethyst 1.22.2 requests a separate empty external identity list before it sends metadata. Test a separate consent prompt limited to the same app, key and session immediately after a profile approval.
