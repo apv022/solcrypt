@@ -106,6 +106,7 @@ public class MainActivity extends BaseActivity {
         Repo.State s = repo.state();
         if (s != shown || force && s != Repo.State.UNLOCKED) {
             shown = s;
+            if (s != Repo.State.UNLOCKED) adapter = null;
             invalidateOptionsMenu();
             switch (s) {
                 case NOT_CONNECTED: setContentView(scroll(connectView())); setTitle("SolCrypt"); break;
@@ -276,7 +277,12 @@ public class MainActivity extends BaseActivity {
         list.setAdapter(adapter);
         list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
-                startActivity(new Intent(MainActivity.this, ItemActivity.class).putExtra("id", adapter.items.get(pos).id));
+                Object entry = adapter.getItem(pos);
+                if (entry instanceof String) {
+                    startActivity(new Intent(MainActivity.this, NostrIdentityActivity.class).putExtra("key", (String) entry));
+                } else {
+                    startActivity(new Intent(MainActivity.this, ItemActivity.class).putExtra("id", ((Item) entry).id));
+                }
             }
         });
         empty = Ui.text(this, "", 15, R.color.text2);
@@ -336,14 +342,22 @@ public class MainActivity extends BaseActivity {
         if (v == null || adapter == null) return;
         boolean trash = filter == FILTERS.length - 1;
         adapter.items = v.list(query, FILTER_TYPES[filter], trash, filter == 1);
+        adapter.signers.clear();
+        if (filter == 0 || "identity".equals(FILTER_TYPES[filter])) {
+            String needle = query.trim().toLowerCase(java.util.Locale.ROOT);
+            for (String hex : v.nostrKeys()) {
+                if (("nostr identity " + app.solcrypt.core.Nostr.npub(hex) + " " + hex).contains(needle))
+                    adapter.signers.add(hex);
+            }
+        }
         adapter.notifyDataSetChanged();
         int[] counts = v.counts();
-        if (!adapter.items.isEmpty()) empty.setText("");
+        if (adapter.getCount() != 0) empty.setText("");
         else if (!query.trim().isEmpty()) empty.setText("Nothing matches “" + query.trim() + "”.");
         else if (trash) empty.setText("The trash is empty.");
-        else if (counts[0] == 0) empty.setText("Your vault is empty.\nTap + New to add a login, a note, a card, a personal identity, a wallet or a Nostr identity.");
+        else if (counts[0] == 0 && v.nostrKeys().isEmpty()) empty.setText("Your vault is empty.\nTap + New to add a login, a note, a card, a personal identity, a wallet or a Nostr identity.");
         else empty.setText("Nothing here yet.");
-        empty.setVisibility(adapter.items.isEmpty() ? View.VISIBLE : View.GONE);
+        empty.setVisibility(adapter.getCount() == 0 ? View.VISIBLE : View.GONE);
     }
 
     private void chooseType() {
@@ -386,9 +400,11 @@ public class MainActivity extends BaseActivity {
     private final class ItemsAdapter extends BaseAdapter {
         List<Item> items = new ArrayList<>();
 
-        public int getCount() { return items.size(); }
+        final List<String> signers = new ArrayList<>();
 
-        public Object getItem(int i) { return items.get(i); }
+        public int getCount() { return signers.size() + items.size(); }
+
+        public Object getItem(int i) { return i < signers.size() ? signers.get(i) : items.get(i - signers.size()); }
 
         public long getItemId(int i) { return i; }
 
@@ -398,7 +414,7 @@ public class MainActivity extends BaseActivity {
         }
 
         public View getView(int i, View convert, ViewGroup parent) {
-            Item it = items.get(i);
+            Object entry = getItem(i);
             Holder h = convert == null ? null : (Holder) convert.getTag();
             View row = convert;
             if (h == null) {
@@ -426,6 +442,14 @@ public class MainActivity extends BaseActivity {
                 r.setTag(h);
                 row = r;
             }
+            if (entry instanceof String) {
+                Ui.setAvatar(h.av, "Nostr", "identity");
+                h.name.setText("Nostr identity");
+                h.sub.setText(app.solcrypt.core.Nostr.npub((String) entry));
+                h.star.setVisibility(View.GONE);
+                return row;
+            }
+            Item it = (Item) entry;
             Ui.setAvatar(h.av, it.name(), it.type);
             h.name.setText(it.name());
             String sub = it.subtitle();

@@ -18,6 +18,7 @@ import { watchLockState } from '/lockwatch.js';
 /** The UI state. `rows`/`trash` are list rows (no secrets); `item` is a revealed item. */
 export const state = {
   status: null,          // solcrypt.status output
+  identities: [], // owner-only public keys, never ordinary item IDs
   rows: [],              // solcrypt.list (not trashed)
   trash: [],             // solcrypt.list {trash: true}
   view: { kind: 'all' }, // all | fav | type | folder | trash | generator | health | settings
@@ -94,7 +95,7 @@ export function wipe() {
   if (q) q.value = '';
   state.item = null; state.edit = null; state.totp = null; state.gen = null; state.health = null;
   state.reveal.clear();
-  state.rows = []; state.trash = []; state.loaded = false;
+  state.identities = []; state.rows = []; state.trash = []; state.loaded = false;
   stopTotp();
   for (const d of document.querySelectorAll('sol-dialog, sol-sheet')) { try { d.close(); } catch { /* not open */ } d.remove(); }
   // The sidebar's folder names come from the vault too.

@@ -169,8 +169,22 @@ function drawSettings(focus) {
       </div>
       ${nostrPanel()}
       <h3 class="group-title">Browser extension</h3>
-      <details class="group browser-setup">
-        <summary>Save and fill passwords in Brave or Chromium</summary>
+      <div class="group browser-setup">
+        <div class="opt col">
+          <label>Browser <select id="ext-browser"><option value="brave">Brave</option><option value="chromium">Chromium</option><option value="chrome">Chrome</option></select></label>
+          <button type="button" class="primary" data-s="desktop">Install or update extension</button>
+          <small id="desktop-status" role="status"></small>
+          <div id="desktop-result" hidden>
+            <p>Open <code id="desktop-page"></code> and enable Developer mode if your browser allows it.</p>
+            <p><b>First setup or moving an existing copy</b> · Keep it installed. Choose Load unpacked and select this folder. In Home, press Ctrl+H to show hidden folders. Open .solcrypt-extension, select current and click Open.</p>
+            <code id="desktop-path"></code>
+            <button type="button" data-s="copy-folder">Copy folder path</button>
+            <p><b>Already using this folder?</b> Click Reload on the SolCrypt extension card. Check the version and use Extension options → Test connection.</p>
+          </div>
+          <small>Linux desktop · Requires Zenity or KDialog. The browser controls installation and reload. Firefox requires a signed XPI for permanent installation.</small>
+        </div>
+        <details class="manual-setup">
+        <summary>Manual setup and connection help</summary>
         <div class="opt col">
           <strong>Linux · Set up in-place updates once</strong>
           <span>Use the signed local SolCrypt app (0.3.8 or later) with Brave or Chromium. On this browser desktop only, open the browser first, then run</span>
@@ -178,7 +192,6 @@ function drawSettings(focus) {
           <span>Confirm SETUP. In Developer mode, choose <b>Load unpacked</b> once and select <code>~/.solcrypt-extension/current</code>. In Home, press Ctrl+H to show hidden folders. Keep your existing extension installed and check its ID and settings. Respect browser policy.</span>
           <small>Update status is local to <b>Extension options → Check installed app</b>. After each signed desktop app upgrade, choose <b>Update extension</b> there and confirm with Zenity or KDialog. This page cannot see your browser installation. Firefox requires a signed XPI for permanent installation.</small>
           <strong>Manual ZIP alternative</strong>
-          <label>Browser <select id="ext-browser"><option value="brave">Brave</option><option value="chromium">Chromium</option><option value="chrome">Chrome</option></select></label>
           <button type="button" data-s="extension" class="tinted"><sol-icon name="download"></sol-icon>Download extension ZIP</button>
           <small id="ext-status" role="status">From this SolCrypt build. Already installed? Skip to Test connection.</small>
           <span>Unzip into a permanent folder. Open <code id="ext-page">brave://extensions</code>, turn on Developer mode, choose <b>Load unpacked</b> and select the folder containing manifest.json. Review the permissions before accepting.</span>
@@ -202,7 +215,8 @@ function drawSettings(focus) {
           <strong>3. Check save and fill</strong>
           <span>Sign in to a trusted HTTPS test site with a test account. Choose <b>Save</b> in the SolCrypt prompt and check the new item in your vault. Sign out, return to the login form and choose the saved login from the SolCrypt field icon.</span>
         </div>
-      </details>
+        </details>
+      </div>
       <h3 class="group-title">Master password</h3>
       <form class="group pwchange" id="pwchange" autocomplete="off">
         <div class="opt col">${pwField('old', 'Current master password')}</div>
@@ -330,10 +344,43 @@ async function changePassword(f) {
   } finally { btn.disabled = false; btn.textContent = 'Change password'; }
 }
 
-// This is inert text even on localhost. A forwarded vault cannot identify
-// the desktop running the browser and must never register a host remotely.
+function localDesktop() {
+  return window.top === window && location.protocol === 'http:' &&
+    location.hostname === 'solcrypt.localhost' && !!location.port && /Linux/.test(navigator.platform) && !/Android/.test(navigator.userAgent);
+}
+
+async function desktopSetup(button) {
+  const alive = session.guard(), select = $('ext-browser'), browser = select.value;
+  const status = $('desktop-status');
+  if (!localDesktop() || !['brave','chromium'].includes(browser)) return;
+  button.disabled = select.disabled = true;
+  $('desktop-result').hidden = true;
+  try {
+    const password = await askPassword('Prepare extension for ' + (browser === 'brave' ? 'Brave' : 'Chromium'),
+      'Confirm your master password. Then approve the separate prompt on this desktop.', 'Continue');
+    if (!password || !alive() || !button.isConnected) return;
+    status.textContent = 'Waiting for desktop confirmation…';
+    const response = await fetch('/desktop-ticket', {method:'POST', mode:'same-origin', credentials:'omit',
+      redirect:'error', cache:'no-store', headers:{'X-SolCrypt-Desktop':'prepare'}});
+    if (!response.ok || !alive() || !button.isConnected) throw new Error();
+    const result = await rp('desktop_extension', {browser, password, ticket:await response.text()});
+    if (!alive() || !button.isConnected) return;
+    $('desktop-path').textContent = result.path;
+    $('desktop-page').textContent = $('ext-page').textContent;
+    $('desktop-result').hidden = false;
+    status.textContent = result.version + ' ready on disk. Finish in your browser.';
+  } catch {
+    if (alive()) status.textContent = 'Setup stopped. Check your password, local signed app, desktop prompt and browser profile. Existing registrations are preserved.';
+  } finally {
+    button.disabled = select.disabled = false;
+  }
+}
 function updateBrowserGuide() {
   const browser = $('ext-browser').value;
+  $('desktop-result').hidden = true;
+  document.querySelector('[data-s=desktop]').disabled = !localDesktop() || browser === 'chrome';
+  $('desktop-status').textContent = !localDesktop() ? 'Open the local SolCrypt app on your Linux browser desktop. Remote setup is unavailable.' :
+    browser === 'chrome' ? 'Use your approved Chrome distribution.' : 'Use this installed SolCrypt version. Your browser settings stay in your profile.';
   const build = $('helper-build');
   if (build.dataset.version) build.textContent = 'GOWORK=off go build -buildvcs=false -trimpath -ldflags "-s -w -X main.version=' + build.dataset.version + '" -o solcrypt-native . && ./solcrypt-native register ' + browser;
   $('ext-page').textContent = browser === 'brave' ? 'brave://extensions' : 'chrome://extensions';
@@ -410,6 +457,8 @@ function wireSettings(root) {
     }
     const s = e.target.closest('[data-s]');
     if (!s) return;
+    if (s.dataset.s === 'desktop' && e.isTrusted && document.hasFocus() && navigator.userActivation?.isActive) desktopSetup(s);
+    if (s.dataset.s === 'copy-folder') copy($('desktop-path').textContent, 'Folder path', {secret:false});
     if (s.dataset.s === 'extension' || s.dataset.s === 'helper') downloadExtension(s);
     if (s.dataset.s === 'lock') lockNow();
     if (s.dataset.s === 'pick') $('imp-file').click();

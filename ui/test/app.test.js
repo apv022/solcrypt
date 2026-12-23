@@ -354,7 +354,8 @@ test('settings: browser setup only downloads checked bytes and never registers a
     a.$('[data-view="settings"]').click();
     const guide = await until(() => a.$('.browser-setup'), 'browser setup');
     guide.querySelector('summary').click();
-    assert.ok(guide.open);
+    assert.ok(guide.querySelector('.manual-setup').open);
+    assert.ok(a.$('[data-s=desktop]').disabled);
     assert.ok(guide.textContent.includes('Load unpacked'));
     assert.ok(guide.textContent.includes('Never run this on the vault server'));
     assert.ok(a.$('#ext-register').textContent.endsWith('register brave'));
@@ -439,5 +440,26 @@ test('New Nostr identity uses secure creation and preserves the five ordinary ty
     await until(() => a.$('#nostr-review')?.textContent.includes('npub1fixture'), 'public identity');
     assert.ok(a.$('#nostr-review').textContent.includes('portable recovery'));
     assert.ok(!a.fake.calls.slice(start).includes('add'));
+    a.$('[data-view="all"]').click();
+    await until(() => a.$('[data-signer-key]'), 'new identity in All');
+    await lockFromApp(a);
+    assert.ok(!a.$('[data-signer-key]'));
+    await unlock(a);
+    a.$('[data-view="identity"]').click();
+    const entry = await until(() => a.$('[data-signer-key]'), 'existing identity after unlock');
+    assert.ok(entry.textContent.includes('npub1fixture'));
+    assert.ok(!entry.hasAttribute('data-id'));
+    key(a, entry, 'Delete');
+    entry.click();
+    const d = await until(() => a.$('sol-dialog[data-signer]'), 'read-only public detail');
+    assert.ok(d.querySelector('[data-choice=backup]'));
+    assert.ok(!d.querySelector('[data-act]'));
+    d.querySelector('[data-public=Npub]').click();
+    await until(() => a.fake.clip.includes('npub1fixture'), 'copy npub');
+    d.querySelector('[data-public=Hex]').click();
+    await until(() => a.fake.clip.includes('abcd'), 'copy hex');
+    await lockFromApp(a);
+    assert.ok(!a.$('sol-dialog[data-signer]'));
+    assert.ok(!a.fake.calls.slice(start).some(x => ['get','update','trash','purge'].includes(x)));
   } finally { a.close(); }
 });

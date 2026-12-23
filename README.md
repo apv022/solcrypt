@@ -128,9 +128,22 @@ master password once Sol has synced the `keys` feed. To build for another platfo
 `GOOS`/`GOARCH`: `GOOS=windows make package` names the binary `solcrypt.exe` and points
 `app.json`'s `exec` at it.
 
+Look under **All** or **Identities** for Nostr identities. Select one to copy its public npub or hex key. For portable recovery use **Encrypted backup** and keep the separate passphrase safe. Ordinary item exports exclude signing keys. There is no raw nsec copy button.
+
 ## Browser extension
 
-**Brave or Chromium on Linux, starting with 0.3.8.** Update the signed SolCrypt
+**Brave or Chromium on a local Linux desktop, starting with 0.3.10.**
+Open the local signed app and choose Settings → Browser extension → Install
+or update extension. Confirm your master password and the Zenity or KDialog
+prompt. Copy the folder path. In Brave open `brave://extensions`, enable
+Developer mode if allowed, select Load unpacked, then in Home press Ctrl+H to show hidden folders.
+Open .solcrypt-extension, select current and click Open. Keep your existing extension installed. For subsequent updates press
+Reload on its card after preparing the new version in Settings. Verify the
+version and Test connection. No ZIP or terminal is required. Remote sessions,
+custom profile locations, conflicting registrations and headless hosts are
+unsupported. Permanent Firefox installs need a signed XPI.
+
+**Terminal alternative for Linux, starting with 0.3.8.** Update the signed SolCrypt
 app locally through Sol first. Open your browser. In a local terminal run once
 
 ```sh

@@ -64,6 +64,9 @@ func (realClock) AfterFunc(d time.Duration, f func()) func() bool {
 
 // Config is how a SolCrypt instance is set up.
 type Config struct {
+	// Desktop installs only the embedded browser bundle after independent desktop consent.
+	// The callback must recheck the unlock generation after prompting.
+	Desktop func(context.Context, string, func() bool) (string, error)
 	// Listener is where the UI and actions are served; nil means sol.Serve (SOL_APP_LISTEN).
 	Listener net.Listener
 	// Clock overrides the time source (tests).
@@ -80,11 +83,15 @@ type Config struct {
 
 // App is one running SolCrypt instance.
 type App struct {
-	signer   signerState
-	api      sol.API
-	cfg      Config
-	manifest *sol.Manifest
-	clock    Clock
+	desktopTicket string
+	desktopEpoch  uint64
+	desktopUntil  time.Time
+	desktopBusy   bool
+	signer        signerState
+	api           sol.API
+	cfg           Config
+	manifest      *sol.Manifest
+	clock         Clock
 
 	me, dev string
 	clk     *crdt.Clock

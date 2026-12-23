@@ -1,0 +1,142 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/apv022/solcrypt"
+	"golang.org/x/sys/unix"
+)
+
+func init() { prepare = prepareDesktop }
+
+func installedFile(path string, system bool) bool {
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0111 == 0 || st.Mode().Perm()&0022 != 0 {
+		return false
+	}
+	uid := st.Sys().(*syscall.Stat_t).Uid
+	return uid == uint32(os.Getuid()) || system && uid == 0
+}
+
+// The daemon launches the installed app directly. Never search PATH for
+// either executable or forward Sol credentials to the desktop or helper.
+func prepareDesktop(ctx context.Context, browser string, active func() bool) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) || !secureDir(home) || os.Getuid() == 0 || os.Getuid() != os.Geteuid() ||
+		!strings.HasPrefix(os.Getenv("SOL_APP_LISTEN"), "unix://") || os.Getenv("SOL_APP_TOKEN") == "" ||
+		(os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "") {
+		return "", refused
+	}
+	for _, k := range []string{"SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "SOL_AGENT", "SOL_AGENT_KEY", "SOL_TOKEN", "XDG_CONFIG_HOME"} {
+		if os.Getenv(k) != "" && !(k == "XDG_CONFIG_HOME" && os.Getenv(k) == filepath.Join(home, ".config")) {
+			return "", refused
+		}
+	}
+	rel := map[string]string{"brave": "BraveSoftware/Brave-Browser", "chromium": "chromium"}[browser]
+	if rel == "" {
+		return "", refused
+	}
+	exe, err := os.Executable()
+	if err != nil || !strings.HasSuffix(exe, "/apps/solcrypt/solcrypt") || !installedFile(exe, false) {
+		return "", refused
+	}
+	dir := filepath.Dir(exe)
+	base := filepath.Dir(filepath.Dir(dir))
+	helper := filepath.Join(dir, "solcrypt-native")
+	daemon, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", os.Getppid()))
+	if err != nil || filepath.Base(daemon) != "sol" || !installedFile(daemon, true) || !installedFile(helper, false) ||
+		!secureDir(dir) || !secureDir(filepath.Dir(dir)) || !secureDir(base) {
+		return "", refused
+	}
+	config := filepath.Join(home, ".config")
+	profile := filepath.Join(config, rel)
+	if !secureDir(config) || !secureDir(profile) || browser == "brave" && !secureDir(filepath.Dir(profile)) {
+		return "", refused
+	}
+	for _, p := range []string{filepath.Join(config, "solcrypt"), filepath.Join(profile, "NativeMessagingHosts")} {
+		if _, err := os.Lstat(p); !errors.Is(err, os.ErrNotExist) && !secureDir(p) {
+			return "", refused
+		}
+	}
+	for _, p := range []string{filepath.Join(config, "solcrypt", "native.json"), filepath.Join(profile, "NativeMessagingHosts", "app.solcrypt.native.json")} {
+		if st, err := os.Lstat(p); !errors.Is(err, os.ErrNotExist) && (err != nil || !st.Mode().IsRegular() || st.Size() > 8192 || st.Mode().Perm()&0022 != 0 || st.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid())) {
+			return "", refused
+		}
+	}
+	v, h, b, err := solcrypt.DesktopExtension()
+	if err != nil {
+		return "", refused
+	}
+	f, err := unpack(v, h, b)
+	if err != nil {
+		return "", refused
+	}
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	text := "Prepare SolCrypt " + v + " for " + browser + " in your home folder and register its local vault and update helpers? Only approve if you just clicked Install or update in SolCrypt Settings."
+	prompt := exec.CommandContext(ctx, "/usr/bin/zenity", "--question", "--default-cancel", "--title=SolCrypt extension", "--text="+text)
+	if _, err := os.Stat("/usr/bin/zenity"); os.IsNotExist(err) {
+		prompt = exec.CommandContext(ctx, "/usr/bin/kdialog", "--title", "SolCrypt extension", "--yesno", text, "--defaultno")
+	}
+	for _, k := range []string{"HOME", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XAUTHORITY", "LANG"} {
+		if val := os.Getenv(k); val != "" {
+			prompt.Env = append(prompt.Env, k+"="+val)
+		}
+	}
+	if !active() || prompt.Run() != nil || !active() {
+		return "", refused
+	}
+	root := filepath.Join(home, managed)
+	if err := os.Mkdir(root, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		return "", refused
+	}
+	st, err := os.Lstat(root)
+	if err != nil || !private(st, true) {
+		return "", refused
+	}
+	d, err := os.Open(root)
+	if err != nil {
+		return "", refused
+	}
+	defer d.Close()
+	if unix.Flock(int(d.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
+		return "", refused
+	}
+	path := filepath.Join(root, "current")
+	parent := ""
+	change := true
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		entries, err := os.ReadDir(root)
+		if err != nil || len(entries) != 0 {
+			return "", refused
+		}
+	} else {
+		r, hash, err := inspect(path)
+		if err != nil {
+			return "", refused
+		}
+		parent = hash
+		change = newer(v, r.Version)
+		if !change && (v != r.Version || !matches(path, f)) {
+			return "", refused
+		}
+	}
+	// Reuse the host's local status check and no-clobber registration.
+	cmd := exec.CommandContext(ctx, helper, "register", browser)
+	cmd.Env = []string{"HOME=" + home, "SOL_BIN=" + daemon, "SOL_DIR=" + base}
+	if !active() || cmd.Run() != nil || !active() || registerUpdate(home, browser, exe) != nil || !active() || ctx.Err() != nil {
+		return "", refused
+	}
+	if change && stage(root, v, f, parent) != nil {
+		return "", refused
+	}
+	return path, nil
+}

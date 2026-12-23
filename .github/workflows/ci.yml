@@ -45,9 +45,17 @@ jobs:
             curl -fsSL --retry 3 https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux64/chrome-linux64.zip -o "$RUNNER_TEMP/cft.zip"
             echo "6b10f4a9d82f26bff4c2ad4884f3ff955245de7cd8c9ec0745eee485fdd2f4eb  $RUNNER_TEMP/cft.zip" | sha256sum -c -
             unzip -q "$RUNNER_TEMP/cft.zip" -d "$RUNNER_TEMP"
+            curl -fsSL --retry 3 https://github.com/brave/brave-browser/releases/download/v1.101.68/brave-browser-1.101.68-linux-amd64.zip -o "$RUNNER_TEMP/brave.zip"
+            echo "16025d66821f88489aea93993f71c5d8136b779d2cce02b4dad3e63694fc9947  $RUNNER_TEMP/brave.zip" | sha256sum -c -
+            unzip -q "$RUNNER_TEMP/brave.zip" -d "$RUNNER_TEMP/brave"
+            export UPDATE_BRAVE="$RUNNER_TEMP/brave/brave"
             export UPDATE_CHROME="$RUNNER_TEMP/chrome-linux64/chrome"
           fi
-          scripts/e2e-real-sol.sh "$RUNNER_TEMP/sol"
+          if [[ -n "${UPDATE_BRAVE:-}" ]]; then
+            xvfb-run -a scripts/e2e-real-sol.sh "$RUNNER_TEMP/sol"
+          else
+            scripts/e2e-real-sol.sh "$RUNNER_TEMP/sol"
+          fi
   android-signer:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04

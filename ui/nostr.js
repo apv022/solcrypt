@@ -1,5 +1,5 @@
 import { html, render } from '/sol.js';
-import { act, askPassword, copy, session } from '/core.js';
+import { act, askPassword, copy, session, state, dialog, hooks } from '/core.js';
 
 export const nostrPanel = () => html`
   <h3 class="group-title">Nostr</h3>
@@ -29,6 +29,36 @@ export function wireNostr(root) {
   });
 }
 
+export async function showIdentity(hex) {
+  const k = state.identities.find(x => x.Hex === hex);
+  if (!k || state.edit) return;
+  const alive = session.guard();
+  const choice = await dialog('Nostr identity', html`
+    <div class="nostr-public">
+      <p>${k.Npub}</p><button data-public="Npub">Copy npub</button>
+      <p>${k.Hex}</p><button data-public="Hex">Copy hex</button>
+      <p>Only public keys are shown. Save a separate encrypted backup for recovery.</p>
+      <button data-choice="backup">Encrypted backup</button>
+      <button data-choice="review">Manage connections</button>
+      <button data-choice="done">Done</button>
+    </div>`, (d, done) => {
+      d.dataset.signer = hex;
+      d.addEventListener('click', e => {
+        if (!alive() || !state.identities.some(x => x.Hex === hex)) return;
+        const field = e.target.dataset.public;
+        if (field === 'Npub' || field === 'Hex') copy(k[field], 'Public key', {secret:false});
+        if (e.isTrusted && e.target.dataset.choice) done(e.target.dataset.choice);
+      });
+    });
+  if (!alive() || !state.identities.some(x => x.Hex === hex)) return;
+  if (choice === 'backup') await run('backup', {key:hex});
+  if (choice === 'review') {
+    hooks.go({kind:'settings'});
+    await run('review', {});
+    document.getElementById('nostr-review')?.scrollIntoView({block:'start'});
+  }
+}
+
 export function createNostr() {
   return run('create', {});
 }
@@ -36,7 +66,7 @@ export function createNostr() {
 async function run(op, { key, client, token }, file) {
   const alive = session.guard();
   const panel = document.getElementById('nostr-review');
-  if (!panel) return;
+  if (!panel && op !== 'backup') return;
   if (op === 'copy') return copy(key, 'Public key', { secret: false });
   let pairing = '', created = '';
   if (op !== 'review') {
@@ -55,6 +85,7 @@ async function run(op, { key, client, token }, file) {
     }
     const out = await act('nostr', args);
     if (!alive() || !out) return;
+    if (op === 'create' || op === 'restore') hooks.refresh();
     if (op === 'create') created = out.Hex;
     if (op === 'bunker') pairing = out;
     if (op === 'backup') {
@@ -63,6 +94,7 @@ async function run(op, { key, client, token }, file) {
       link.download = 'nostr-' + key.slice(0, 12) + '.json';
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      return;
     }
   }
   const r = await act('nostr', { op: 'review' });

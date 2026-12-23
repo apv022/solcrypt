@@ -277,6 +277,10 @@ func TestPeerForbidden(t *testing.T) {
 	for _, s := range e.a1.manifest.Actions {
 		args := map[string]any{"id": "0000000000000000", "ids": []string{"x"}, "password": pw, "url": "https://x.com",
 			"data": "", "format": "json", "old": pw, "new": pw, "user": "u", "pass": "p", "type": "note", "name": "n"}
+		if s.Name == "solcrypt.desktop_extension" {
+			args["browser"] = "brave"
+			args["ticket"] = "not-a-ticket"
+		}
 		if s.Name == "solcrypt.nostr" {
 			args["op"] = "review"
 		}
@@ -819,7 +823,7 @@ func TestManifestMatchesDesign(t *testing.T) {
 			t.Errorf("%s changes the vault but agents need no approval", s.Name)
 		}
 	}
-	if len(m.Actions) != 26 {
+	if len(m.Actions) != 27 {
 		t.Fatalf("%d actions", len(m.Actions))
 	}
 }

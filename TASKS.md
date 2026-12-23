@@ -298,3 +298,20 @@ Existing backup pickers remain user-directed. No stored passphrase or folder acc
 - Amethyst 1.22.2 requests a separate empty external identity list before it sends metadata. Test a separate consent prompt limited to the same app, key and session immediately after a profile approval.
 - Wait for the telephony service before disabling networks and use a smaller emulator display.
 - Reject relay authentication even during profile save. Permit only the literal Amethyst client label on an otherwise empty 10011. Enforce IPv4 and IPv6 isolation for the disposable Amethyst UID before launch.
+
+### Linux Settings extension setup
+
+- Prepare only the signed embedded extension and register the fixed helpers from
+  the unlocked local Settings page. Require cookie-free local bootstrap,
+  one-use ticket, reauthentication and separate desktop consent.
+- Test disposable Brave first install, same-ID adoption and update through
+  Settings alongside the Chromium Options suite. Verify native connection,
+  saved storage, denied operations, replay, lock and origin restrictions.
+- Keep the manual fallback. No remote installs, profile scanning or policy changes.
+- Include valid desktop action fields in the all-actions peer denial regression.
+- Exercise the shared visible GTK folder picker in Brave as well as Chrome for Testing.
+- Brave first install and native connection passed. Preserve the Developer mode switch between user-selected folders during adoption.
+- Show Nostr signer records in All and Identities on desktop and Android, including
+  pre-existing and synced identities. Keep npub and hex copy plus per-key encrypted
+  backup. Never treat signer records as ordinary items or offer raw nsec export.
+  Cover unlock, search, lock, desktop backup and Android picker in disposable tests.

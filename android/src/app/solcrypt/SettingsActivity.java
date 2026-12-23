@@ -146,21 +146,7 @@ public class SettingsActivity extends BaseActivity {
         });
         nostr.addView(restore);
         for (final String hex : v.nostrKeys()) {
-            for (final String value : new String[]{app.solcrypt.core.Nostr.npub(hex), hex}) {
-                nostr.addView(Ui.text(this, value, 14, R.color.text));
-                Button copy = Ui.flat(this, value.startsWith("npub") ? "Copy npub" : "Copy hex");
-                copy.setOnClickListener(new View.OnClickListener() {
-                    public void onClick(View b) { Clip.copy(SettingsActivity.this, "Public key", value, false); }
-                });
-                nostr.addView(copy);
-            }
-            Button backup = Ui.flat(this, "Encrypted backup");
-            backup.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View b) {
-                    startActivity(new Intent(SettingsActivity.this, NostrBackupActivity.class).putExtra("key", hex));
-                }
-            });
-            nostr.addView(backup);
+            NostrIdentityActivity.controls(this, nostr, hex);
         }
         LinearLayout sec = section(col, "Security");
         if (Bio.supported(this)) {

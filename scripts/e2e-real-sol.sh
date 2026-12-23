@@ -54,7 +54,7 @@ if [[ -n "${UPDATE_CHROME:-}" ]]; then
     mkdir "$T/next"
     (cd "$ROOT" && git archive HEAD | tar -xC "$T/next")
     (cd "$T/next" && sed -i 's/"version": "0.3.0"/"version": "0.3.1"/' app.json extension/manifest.json &&
-        go build -o "$T/next-app" ./cmd/solcrypt)
+        make -s package >/dev/null && cp build/solcrypt-app/solcrypt "$T/next-app")
 fi
 
 echo "== two devices of one person (A on :$PA, B on :$PB)"
@@ -226,5 +226,10 @@ want 0 sol do solcrypt.update --args "{\"id\":\"$GH\",\"name\":\"GitHub edited o
 use A
 waitfor 20 sh -c "'$SOL_BIN' do solcrypt.list --json | grep -q 'GitHub edited on B'" || die "A does not see B's edit"
 ok "B unlocked with A's password; B's edit reached A"
+
+if [[ -n "${UPDATE_BRAVE:-}" ]]; then
+    use B
+    SOL_BIN="$SOL_BIN" "$UPDATE_PYTHON" "$ROOT/scripts/test-brave-settings.py" "$PB" "$T/next/build/solcrypt-app"
+fi
 
 echo "PASS ($pass checks)"
