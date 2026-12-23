@@ -235,7 +235,7 @@ CI uses the same hosted Android SDK and D8 as Signed Latest after Maven Central 
   storage vectors, lock/deny/replay, two-device block and a loopback WebSocket bunker.
 - [ ] Review the pinned dependencies, release supply chain, crypto API
   use and confirmation UX. Review Sol caller identity through an installed local host.
-  Only kind 0 profiles and kind 1 notes are allowed. Keep the approval surface narrow.
+  Allow kind 0 profiles and kind 1 notes, with the Android exception below. Keep the approval surface narrow.
 - [ ] Load packaged extension with disposable Brave and Firefox profiles and the actual
   host. Verify nav, iframe, lock and block during approval, autofill and account switching.
 - [ ] Test fresh Amethyst and a second signed client in an emulator and on GrapheneOS.
@@ -292,7 +292,8 @@ Existing backup pickers remain user-directed. No stored passphrase or folder acc
   Allow name, display_name, about, pronouns, HTTPS picture/banner/website and nip05.
   Reject payment fields, identity claims, AUTH, relay lists and other event kinds.
   Check profile publication separately on a private relay. No live-site changes.
-- Match the New button exactly in the emulator. Amethyst sends separate external identity claims (10011) after profile metadata. Decline those even when empty.
+- Match the New button exactly in the emulator. Amethyst sends separate external identity claims (10011) after profile metadata. Decline populated claims and standalone requests.
 - Exercise the installed offline Amethyst profile editor with a disposable npub deep link and verify local readback.
 - Bound profile URL hosts before matching and reject invalid host labels. No URL is fetched.
 - Amethyst 1.22.2 requests a separate empty external identity list before it sends metadata. Test a separate consent prompt limited to the same app, key and session immediately after a profile approval.
+- Wait for the telephony service before disabling networks and use a smaller emulator display.

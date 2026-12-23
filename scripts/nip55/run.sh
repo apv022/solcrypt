@@ -26,16 +26,22 @@ apksigner sign --ks "$TC/debug.keystore" --ks-pass pass:android --out client.apk
 kill -0 "$pid"
 timeout 150 adb wait-for-device
 timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
-adb shell wm size 1080x2160
-adb shell wm density 280
+timeout 90 bash -c 'until adb shell service check phone | grep -q ": found"; do sleep 2; done'
+adb shell wm size 720x1440
+adb shell wm density 200
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+adb shell settings put system screen_off_timeout 1800000
+adb shell cmd connectivity airplane-mode enable
 adb shell input keyevent 82
 adb shell svc wifi disable
 adb shell svc data disable
-adb install ../../android/build/solcrypt.apk
-adb install client.apk
-adb install amethyst.apk
+adb install --no-incremental ../../android/build/solcrypt.apk
+adb install --no-incremental client.apk
+adb install --no-incremental amethyst.apk
 adb shell am instrument -w test.nip55/app.solcrypt.Seed
 python3 smoke.py || {
-  adb logcat -d -s FixtureCheck:D | tail -15
+  adb logcat -d -s FixtureCheck:D | tail -25
   exit 1
 }

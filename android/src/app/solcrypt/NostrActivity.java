@@ -55,6 +55,8 @@ public class NostrActivity extends BaseActivity {
         session = repo.session();
         epoch = session.epoch();
         deadline = SystemClock.elapsedRealtime() + 60000;
+        boolean justApproved = session == previous.get() && epoch == previousEpoch && SystemClock.elapsedRealtime() < until;
+        previous.clear();
         try {
             if (state != null) throw new SecurityException();
             if (repo.vault() == null) {
@@ -97,13 +99,18 @@ public class NostrActivity extends BaseActivity {
                 Map<String,Object> event = null;
                 if (sign) {
                     if (!repo.vault().nostrKeys().contains(current)) throw new SecurityException();
-                    boolean followup = session == previous.get() && epoch == previousEpoch && client.equals(previousClient)
-                            && current.equals(previousKey) && SystemClock.elapsedRealtime() < until;
-                    previous.clear();
+                    boolean followup = justApproved && client.equals(previousClient) && current.equals(previousKey);
                     try {
                         event = Nostr.parse(raw, current, System.currentTimeMillis()/1000, followup);
+                        android.util.Log.d("FixtureCheck", "review");
+
                     } catch (IllegalArgumentException rejected) {
                         android.widget.Toast.makeText(this, "Unsupported or invalid event. Only public profiles and text notes are supported.", android.widget.Toast.LENGTH_LONG).show();
+                        Map<String,Object> rejectedFields = Json.obj(Json.parse(raw));
+                        if (rejectedFields != null && rejectedFields.get("kind") instanceof Long)
+                            android.util.Log.d("FixtureCheck", "kind " + rejectedFields.get("kind") + " timestamp " + (rejectedFields.get("created_at") instanceof Long));
+                        for (StackTraceElement f : rejected.getStackTrace()) if (f.getClassName().startsWith("app.solcrypt"))
+                            android.util.Log.d("FixtureCheck", f.getClassName() + " " + f.getLineNumber());
                         throw rejected;
                     }
                 }
@@ -151,11 +158,7 @@ public class NostrActivity extends BaseActivity {
             deny.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { reject(); } });
             col.addView(deny);
             timer.postDelayed(new Runnable() { public void run() { reject(); } }, 60000);
-        } catch (Exception | LinkageError e) {
-            for (StackTraceElement f : e.getStackTrace()) if (f.getClassName().startsWith("app.solcrypt"))
-                android.util.Log.d("FixtureCheck", f.getClassName() + " " + f.getLineNumber());
-            reject();
-        }
+        } catch (Exception | LinkageError e) { reject(); }
     }
 
     private void button(LinearLayout col, String label, final String key, final boolean block) {
@@ -239,11 +242,7 @@ public class NostrActivity extends BaseActivity {
                 setResult(RESULT_OK, out);
                 finish();
             }
-        } catch (Exception | LinkageError e) {
-            for (StackTraceElement f : e.getStackTrace()) if (f.getClassName().startsWith("app.solcrypt"))
-                android.util.Log.d("FixtureCheck", f.getClassName() + " " + f.getLineNumber());
-            reject();
-        }
+        } catch (Exception | LinkageError e) { reject(); }
     }
 
     private void reject() {

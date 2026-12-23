@@ -12,6 +12,9 @@ def label(n):
 def find(pattern,tries=5):
     for _ in range(tries):
         nodes=ui()
+        if any(label(n) == "Pixel Launcher isn't responding" for n in nodes):
+            tap(next(n for n in nodes if label(n) == "Wait"))
+            continue
         for n in nodes:
             if re.search(pattern,label(n),re.I): return n
         time.sleep(.4)
@@ -87,9 +90,8 @@ tap(next(n for n in ui() if n['class']=='android.widget.EditText'))
 shell('input','text','offlinefixture')
 shell('input','keyevent',111)
 find('offlinefixture')
-shell('logcat','-c')
 click('^Save$')
-find('Replace your public profile')
+find('Replace your public profile',10)
 find('android:com.vitorpamplona.amethyst:')
 find('name = "offlinefixture"')
 approve()

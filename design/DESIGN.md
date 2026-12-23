@@ -426,7 +426,7 @@ pinned cryptography packages. Preserve the existing runtime, feeds and vault for
    or a verified 24133 author with a one-use pairing secret and separate transport key.
    Every site (even after XSS) and relay is hostile. Never trust requested permissions,
    client labels, relay URLs in events, callbacks, or page claims. Show the exact request in
-   owner UI. Allow public key, kind 0 and kind 1 only. No AUTH (22242), wallet, arbitrary hash,
+   owner UI. Allow public key, kind 0 and kind 1 with the limited Android exception below. No AUTH (22242), wallet, arbitrary hash,
    private key, DM decryption or unknown operations. Never auto-approve on the provider.
 3. Invalidate pending work at lock, timeout, cancellation and revoke. Recheck after user
    interaction. Persist per-principal blocks in encrypted settings, independent of local
@@ -541,3 +541,10 @@ callers. Never grant the requested permission list. Login returns hex and the
 package, signing returns the signature and event, rejection returns rejected.
 New Nostr identity is a shortcut, never an ordinary item type. Public identity
 and an optional separate encrypted recovery copy are shown after creation.
+
+Amethyst v1.22.2 (7b03c76) obtains both signatures before sending metadata.
+On Android only, a successful profile approval can be followed within 15 seconds
+by a separate review of kind 10011 with empty tags and empty content. Bind the
+next request to the same Amethyst package and certificate, public key and unlock
+epoch. Require fresh approval, warning that publishing can clear all existing
+social proofs. Never sign populated claims. The desktop signer has no exception.
