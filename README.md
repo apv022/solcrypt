@@ -128,6 +128,8 @@ master password once Sol has synced the `keys` feed. To build for another platfo
 `GOOS`/`GOARCH`: `GOOS=windows make package` names the binary `solcrypt.exe` and points
 `app.json`'s `exec` at it.
 
+Look under **All** or **Identities** for Nostr identities. Select one to copy its public npub or hex key. For portable recovery use **Encrypted backup** and keep the separate passphrase safe. Ordinary item exports exclude signing keys. There is no raw nsec copy button.
+
 ## Browser extension
 
 **Brave or Chromium on a local Linux desktop, starting with 0.3.10.**

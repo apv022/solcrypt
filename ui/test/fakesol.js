@@ -20,6 +20,7 @@ export const PASSWORD = 'synthetic master password';
 export function install(win) {
   const realFetch = win.fetch.bind(win);
   let locked = true;
+  const identities = [];
   let now = 1765000000000;
   const items = new Map(SYNTH.map((it) => [it.id, { fav: false, folder: '', tags: [], fields: [], notes: '', created: now, updated: now, trashed: 0, ...it }]));
   const held = new Map();   // action → [deliver()]
@@ -37,7 +38,12 @@ export function install(win) {
 
   function answer(action, a = {}) {
     const name = action.replace(/^solcrypt\./, '');
-    if (name === 'nostr' && a.op === 'create' && a.password === PASSWORD) return { status: 200, body: { Hex: 'abcd' } };
+    if (name === 'nostr' && locked) return err(403, 'locked', 'locked');
+    if (name === 'nostr' && a.op === 'identities') return { status: 200, body: identities };
+    if (name === 'nostr' && a.op === 'create' && a.password === PASSWORD) {
+      identities.push({Hex:'abcd', Npub:'npub1fixture'});
+      return { status: 200, body: { Hex: 'abcd' } };
+    }
     if (name === 'nostr' && a.op === 'review') return { status: 200, body: { Keys: [{ Hex: 'abcd', Npub: 'npub1fixture' }] } };
     if (name === 'browser_extension') return { status: 200, body: extension };
     if (name === 'status') return { status: 200, body: status() };

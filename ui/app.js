@@ -7,6 +7,7 @@
 // button, the detail pane's More button, the Menu key or Shift+F10) shows the same entries
 // (itemMenu in lib.js) for exactly one item, the row it was opened on, which keeps the focus
 // and a visible ring while the menu is open. Keyboard focus survives redraws (focusAfter).
+import { showIdentity } from '/nostr.js';
 import { events, html, render, raw } from '/sol.js';
 import { toast, showMenu, contextMenu, closePopover } from '/kit/kit.js';
 import { TYPES, typeOf, matchesQuery, inView, folderTree, rowSubtitle, stepIndex, isLocked, relativeTime, opensMenu, focusAfter } from '/lib.js';
@@ -136,8 +137,13 @@ async function refresh() {
   refreshing = (async () => {
     const alive = session.guard();
     try {
-      const [rows, trash] = await Promise.all([rp('list', {}), rp('list', { trash: true })]);
+      const [rows, trash, identities] = await Promise.all([rp('list', {}), rp('list', { trash: true }),
+        rp('nostr', {op:'identities'}).catch(() => [])]);
       if (!alive()) return; // locked or switched meanwhile: these rows belong to another session
+      state.identities = Array.isArray(identities) ? identities : [];
+      for (const d of document.querySelectorAll('sol-dialog[data-signer]')) {
+        if (!state.identities.some(k => k.Hex === d.dataset.signer)) d.close();
+      }
       state.rows = (rows || []).filter((r) => !r.trashed).sort(byName);
       state.trash = (trash || []).sort((a, b) => (b.trashed || 0) - (a.trashed || 0));
       state.loaded = true;
@@ -175,9 +181,13 @@ function draw() {
   $app.toggleAttribute('data-tool', isTool());
 }
 
+function showsIdentities(v) {
+  return v.kind === 'all' || (v.kind === 'type' && v.type === 'identity');
+}
+
 function count(v) {
   if (v.kind === 'trash') return state.trash.length;
-  return state.rows.filter((r) => inView(r, v)).length;
+  return state.rows.filter((r) => inView(r, v)).length + (showsIdentities(v) ? state.identities.length : 0);
 }
 
 function drawSide() {
@@ -224,7 +234,10 @@ function drawList() {
     if (!gone.detail && hadFocus === null) hadFocus = gone.id;
   }
   if (!state.loaded) { render(box, html``); return; }
-  if (!rows.length) {
+  const identities = showsIdentities(v) ? state.identities.filter(k =>
+    ('nostr identity ' + k.Npub + ' ' + k.Hex).includes(state.query.trim().toLowerCase())) : [];
+  const total = rows.length + identities.length;
+  if (!total) {
     render(box, html`<div class="empty">${emptyState(v)}</div>`);
     if (hadFocus !== null) box.focus({ preventScroll: true });
     return;
@@ -232,7 +245,11 @@ function drawList() {
   const ids = rows.map((r) => r.id);
   const focusId = hadFocus !== null ? focusAfter(before, ids, hadFocus || state.sel)
     : ids.includes(lastFocus) ? lastFocus : ids.includes(state.sel) ? state.sel : ids[0];
-  render(box, html`<p class="list-count">${rows.length === 1 ? '1 item' : rows.length + ' items'}${state.query ? html` matching “${state.query}”` : ''}</p>${rows.map((r) => html`<div class="row" role="option" data-id="${r.id}" aria-selected="${r.id === state.sel}" aria-haspopup="menu" tabindex="${r.id === focusId ? 0 : -1}">
+  render(box, html`<p class="list-count">${total === 1 ? '1 item' : total + ' items'}${state.query ? html` matching “${state.query}”` : ''}</p>
+    ${identities.map(k => html`<button type="button" class="ghost signer-entry" data-signer-key="${k.Hex}">
+      <sol-icon name="key"></sol-icon><span class="row-text"><span class="row-title">Nostr identity</span>
+      <span class="row-sub">${k.Npub}</span></span></button>`)}
+    ${rows.map((r) => html`<div class="row" role="option" data-id="${r.id}" aria-selected="${r.id === state.sel}" aria-haspopup="menu" tabindex="${r.id === focusId ? 0 : -1}">
     ${tileHtml(r, 'm')}
     <span class="row-text"><span class="row-title">${r.name || 'Untitled'}</span><span class="row-sub">${v.kind === 'trash' ? `Deleted ${relativeTime(r.trashed)}` : rowSubtitle(r)}</span></span>
     <span class="row-marks">${r.has_totp ? html`<span title="Has a one-time code">${svg('timer', 15)}</span>` : ''}${r.fav && v.kind !== 'fav' ? html`<span class="fav-mark" title="Favourite"><sol-icon name="star"></sol-icon></span>` : ''}</span>
@@ -421,6 +438,8 @@ $('listpane').addEventListener('click', async (e) => {
     }
     return;
   }
+  const signer = e.target.closest('[data-signer-key]');
+  if (signer) { showIdentity(signer.dataset.signerKey); return; }
   const more = e.target.closest('[data-row-more]');
   if (more) {
     const id = more.closest('.row')?.dataset.id;
@@ -469,6 +488,7 @@ document.addEventListener('keydown', (e) => {
   if (mod && !e.shiftKey && !e.altKey && (e.key === 'l' || e.key === 'L')) { e.preventDefault(); lockNow(); return; }
   if (document.querySelector('sol-dialog dialog[open], .menu')) return;
   const t = e.target;
+  if (t.closest?.('[data-signer-key]')) return;
   const typing = /INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable;
   if (t.id === 'q') {
     if (e.key === '/' && !t.value) { e.preventDefault(); return; } // already searching

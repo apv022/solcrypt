@@ -88,11 +88,14 @@ func (a *App) nostrOwner(ctx context.Context, c sol.Call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if in.Op == "review" {
+	if in.Op == "review" || in.Op == "identities" {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		if a.st != st {
 			return nil, denied
+		}
+		if in.Op == "identities" {
+			return a.review().Keys, nil
 		}
 		return a.review(), nil
 	}

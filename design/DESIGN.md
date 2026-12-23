@@ -561,3 +561,11 @@ a path, executable, URL, archive or version. The existing local helper checks
 Sol status before registering. Keep daemon tokens out of child environments.
 The desktop and installed app must be trusted. A compromised OS user is out
 of scope. Browser installation and reload remain browser-controlled.
+
+### Nostr entries in the vault
+
+The owner-only identities operation projects just npub and hex from the existing
+signer index. Android reads the same encrypted settings through Vault.nostrKeys.
+These rows have no item ID, edit, trash, history, autofill or generic export route.
+The dedicated detail uses the existing passphrase-protected backup flow. Lock
+clears list state and closes the detail. No raw private key or nsec copy action.

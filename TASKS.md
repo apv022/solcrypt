@@ -311,3 +311,7 @@ Existing backup pickers remain user-directed. No stored passphrase or folder acc
 - Include valid desktop action fields in the all-actions peer denial regression.
 - Exercise the shared visible GTK folder picker in Brave as well as Chrome for Testing.
 - Brave first install and native connection passed. Preserve the Developer mode switch between user-selected folders during adoption.
+- Show Nostr signer records in All and Identities on desktop and Android, including
+  pre-existing and synced identities. Keep npub and hex copy plus per-key encrypted
+  backup. Never treat signer records as ordinary items or offer raw nsec export.
+  Cover unlock, search, lock, desktop backup and Android picker in disposable tests.

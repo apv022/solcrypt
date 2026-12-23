@@ -420,3 +420,8 @@ kbd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; 
 
 #nostr-review { overflow-wrap: anywhere; padding: 1rem; }
 #nostr-review pre { white-space: pre-wrap; unicode-bidi: plaintext; }
+
+/* Signer entries deliberately have no item-menu or generic edit affordances. */
+.signer-entry { display: flex; width: 100%; justify-content: flex-start; text-align: left; gap: var(--space-3); min-height: 48px; padding: 6px var(--space-2); }
+.nostr-public { overflow-wrap: anywhere; }
+.nostr-public button { margin-bottom: var(--space-2); }

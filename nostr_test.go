@@ -317,3 +317,27 @@ func TestMetadataPolicy(t *testing.T) {
 		t.Fatal("implicit kind")
 	}
 }
+
+func TestOwnerIdentityList(t *testing.T) {
+	e := newEnv(t)
+	pub := createTestIdentity(t, e.a1)
+	args := map[string]string{"op": "identities"}
+	call(t, e.a2, "solcrypt.unlock", map[string]string{"password": pw})
+	for _, a := range []*App{e.a1, e.a2} {
+		a.lock()
+		if raw(a, owner, args, opts{}).code == 200 {
+			t.Fatal("locked signer list")
+		}
+		call(t, a, "solcrypt.unlock", map[string]string{"password": pw})
+		rows := call(t, a, owner, args).arr(t)
+		if len(rows) != 1 || len(rows[0]) != 2 || rows[0]["Hex"] != pub || !strings.HasPrefix(rows[0]["Npub"].(string), "npub1") {
+			t.Fatal("unexpected public fields")
+		}
+		if len(call(t, a, "solcrypt.list", nil).arr(t)) != 0 {
+			t.Fatal("signer entered generic list")
+		}
+		if raw(a, owner, args, opts{peer: true}).code == 200 {
+			t.Fatal("peer enumeration")
+		}
+	}
+}

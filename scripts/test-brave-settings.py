@@ -15,6 +15,21 @@ password = 'e2e master password 2'
 def setup(browser, version, deny=False):
     ui = browser.new_page()
     ui.goto(app)
+    if deny:
+        ui.locator('[data-signer-key]').first.wait_for()
+        ui.locator('[data-view="identity"]').first.click()
+        ui.locator('[data-signer-key]').first.click()
+        detail=ui.locator('sol-dialog[data-signer]')
+        assert 'npub1' in detail.inner_text() and not detail.locator('[data-act]').count()
+        detail.locator('[data-choice=backup]').click()
+        ui.locator('.dlg-form input[name=p1]').fill('portable fixture passphrase')
+        ui.locator('.dlg-form input[name=p2]').fill('portable fixture passphrase')
+        ui.click('.dlg-form button[type=submit]')
+        ui.fill('.dlg-form input[name=p1]',password)
+        with ui.expect_download() as download:
+            ui.click('.dlg-form button[type=submit]')
+        assert download.value.suggested_filename.startswith('nostr-')
+        print('PASS synced Brave public identity and encrypted backup',flush=True)
     ui.locator('[data-view="settings"]').first.click()
     button = ui.locator('[data-s=desktop]')
     assert button.is_enabled()
