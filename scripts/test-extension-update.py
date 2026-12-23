@@ -118,28 +118,29 @@ with sync_playwright() as pw:
     def key(*keys):
         subprocess.run(['xdotool','key',*keys],check=True)
         manager.wait_for_timeout(500)
-    # GTK asynchronous completion can interfere with typing paths one key
-    # at a time. Use the disposable X clipboard and the visible Select button.
-    subprocess.run(['xclip','-selection','clipboard'], input=str(ext).encode(),check=True)
-    key('ctrl+l')
-    key('ctrl+a','ctrl+v')
-    manager.wait_for_timeout(800)
-    key('Return')
-    for _ in range(2):
-        manager.wait_for_timeout(900)
-        if manager.locator('extensions-item').count() or 'Select the extension directory' not in dialog():
-            break
+    # Start on Home, not Recent, and explicitly show hidden directories.
+    key('alt+Home')
+    key('ctrl+h')
+    def choose(label,clicks=1):
         active=subprocess.check_output(['xdotool','getactivewindow']).decode().strip()
         image=subprocess.check_output(['import','-window',active,'png:-'])
-        words=subprocess.check_output(['tesseract','stdin','stdout','tsv'],input=image).decode().splitlines()
-        labels=[line.split('\t') for line in words if len(line.split('\t'))==12 and line.split('\t')[11]]
+        words=subprocess.check_output(['tesseract','stdin','stdout','--psm','6','tsv'],input=image).decode().splitlines()
+        labels=[line.split('\t') for line in words if len(line.split('\t'))==12 and line.split('\t')[11].strip()]
         print('Disposable picker labels',[row[11] for row in labels][:55],flush=True)
-        buttons=[r for r in labels if r[11].lower() in ('open','select','choose','ok')]
+        buttons=[r for r in labels if label in r[11].lower()]
         if not buttons:
-            key('Return')
-            continue
+            return False
         x,y,w,h=map(int,buttons[-1][6:10])
-        subprocess.run(['xdotool','mousemove','--window',active,str(x+w//2),str(y+h//2),'click','1'],check=True)
+        subprocess.run(['xdotool','mousemove','--window',active,str(x+w//2),str(y+h//2),'click','--repeat',str(clicks),'1'],check=True)
+        manager.wait_for_timeout(800)
+        return True
+    if not choose('extension',2):
+        key('ctrl+h')
+        if not choose('extension',2):
+            raise RuntimeError('Managed folder missing')
+    assert choose('current')
+    if not choose('open'):
+        key('Return')
     manager.wait_for_timeout(1100)
     if not manager.locator('extensions-item').count():
         print('Picker state',manager.locator('extensions-load-error').all_inner_texts(),flush=True)
