@@ -246,3 +246,41 @@ func TestSignerBackupRejectsShortUnicodePassphrase(t *testing.T) {
 		t.Fatal("accepted three-character passphrase")
 	}
 }
+
+// Cross-check the Android fixtures applicable to Nostr's 32-byte event IDs.
+func TestBIP340SharedSigningVectors(t *testing.T) {
+	data, err := os.ReadFile("testdata/bip340.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, row := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		f := strings.Split(row, ",")
+		if len(f) != 7 {
+			t.Fatal("bad vector")
+		}
+		if f[1] == "" || len(f[4]) != 64 {
+			continue
+		}
+		decode := func(s string) []byte {
+			b, err := hex.DecodeString(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return b
+		}
+		k, err := scalar(decode(f[1]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sig, err := schnorr.Sign(k, decode(f[4]), schnorr.CustomNonce([32]byte(decode(f[3]))))
+		k.Zero()
+		if err != nil || !bytes.Equal(sig.Serialize(), decode(f[5])) {
+			t.Fatal("sign vector", f[0])
+		}
+		count++
+	}
+	if count != 4 {
+		t.Fatal("missing vectors")
+	}
+}

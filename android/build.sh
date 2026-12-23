@@ -20,7 +20,7 @@ VERSION_NAME=${RAYPASS_VERSION:-0.1.0-dev}
 VERSION_CODE=${RAYPASS_VERSION_CODE:-1}
 jar=$TC/android.jar
 unset _JAVA_OPTIONS JAVA_TOOL_OPTIONS 2>/dev/null || true
-for t in aapt2 zipalign apksigner javac keytool; do command -v $t >/dev/null || { echo "missing $t (run android/toolchain.sh)" >&2; exit 1; }; done
+for t in aapt aapt2 zipalign apksigner javac keytool; do command -v $t >/dev/null || { echo "missing $t (run android/toolchain.sh)" >&2; exit 1; }; done
 [ -f "$jar" ] || { echo "no $jar (run android/toolchain.sh)" >&2; exit 1; }
 for f in ../gen/wordlist.txt ../urlmatch/suffixes.txt ../urlmatch/equivalent.txt; do [ -f $f ] || { echo "missing $f" >&2; exit 1; }; done
 if [ -n "${RELEASE:-}" ]; then
@@ -52,21 +52,21 @@ aapt2 link -o "$OUT/unsigned.apk" -I "$jar" --manifest AndroidManifest.xml --jav
 
 # Java 8 bytecode against the API 34 framework classes; the JDK 8 API (--release 8) is the
 # subset Android 8 (API 26) also has, so nothing newer than minSdk slips in from java.*.
+source ./secp.sh
 javac -Xlint:all -Xlint:-options -Xlint:-classfile -Xlint:-serial -Xlint:-deprecation -Xlint:-rawtypes -Xlint:-unchecked \
-  --release 8 -classpath "$jar" -d "$OUT/classes" $(find src "$OUT/gen" -name '*.java')
+  --release 8 -classpath "$jar:$bc" -d "$OUT/classes" $(find src "$OUT/gen" -name '*.java')
 
 if [ -f "$TC/r8.jar" ]; then
-  java -cp "$TC/r8.jar" com.android.tools.r8.D8 --lib "$jar" --min-api $MIN_SDK --release --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
+  java -cp "$TC/r8.jar" com.android.tools.r8.D8 --lib "$jar" --min-api $MIN_SDK --release --output "$OUT/dex" "$bc" $(find "$OUT/classes" -name '*.class')
 else
   # dx cannot desugar lambdas: ART has no LambdaMetafactory, so an invokedynamic would crash at runtime.
   if find "$OUT/classes" -name '*.class' -exec javap -c -p {} + 2>/dev/null | grep -q invokedynamic; then
     echo "invokedynamic (a lambda or method reference) found: dx cannot desugar it; use anonymous classes" >&2; exit 1
   fi
-  java -cp "$TC/dx.jar" com.android.dx.command.Main --dex --min-sdk-version=$MIN_SDK --output="$OUT/dex/classes.dex" "$OUT/classes"
+  java -cp "$TC/dx.jar" com.android.dx.command.Main --dex --multi-dex --min-sdk-version=$MIN_SDK --output="$OUT/dex" "$OUT/classes" "$bc"
 fi
-(cd "$OUT/dex" && zip -q "$OUT/unsigned.apk" classes.dex)
-bash secp.sh android
-(cd build/secp && zip -q "$OUT/unsigned.apk" lib/*/libsecp256k1-jni.so)
+(cd "$OUT/dex" && zip -q "$OUT/unsigned.apk" classes*.dex)
+(cd ../design/licenses && zip -q "$OUT/unsigned.apk" nostr.txt)
 zipalign -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 if [ -n "${RELEASE:-}" ]; then
   apksigner sign --ks "$RAYPASS_KEYSTORE" --ks-pass env:RAYPASS_KEYSTORE_PASS --key-pass env:RAYPASS_KEYSTORE_PASS \
@@ -75,5 +75,7 @@ else
   apksigner sign --ks "$TC/debug.keystore" --ks-pass pass:android --key-pass pass:android --out "$APK" "$OUT/aligned.apk"
 fi
 apksigner verify "$APK"
+badging=$(aapt dump badging "$APK")
+if grep -q '^native-code:' <<<"$badging"; then echo 'Unexpected native library' >&2; exit 1; fi
 rm -f "$OUT/unsigned.apk" "$OUT/aligned.apk" "$OUT/res.zip" "$APK.idsig"
 echo "built $APK ($(du -h "$APK" | cut -f1))"

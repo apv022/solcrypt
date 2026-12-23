@@ -231,27 +231,35 @@ CI uses the same hosted Android SDK and D8 as Signed Latest after Maven Central 
 
 - [x] Local owner-only desktop and Android identities, isolated encrypted records, dedicated
   backups, one-shot note approval and durable per-client blocks. See design/DESIGN.md.
-- [x] Synthetic Go, Linux JNI and Chromium fixtures, including BIP340, NIP-44, Android/Go
+- [x] Synthetic Go, JVM and Chromium fixtures, including BIP340, NIP-44, Android/Go
   storage vectors, lock/deny/replay, two-device block and a loopback WebSocket bunker.
-- [ ] Review the branch-only dependency exceptions, native release supply chain, crypto API
+- [ ] Review the pinned dependencies, release supply chain, crypto API
   use and confirmation UX. Review Sol caller identity through an installed local host.
   Only kind 1 is allowed. Keep the approval surface narrow.
 - [ ] Load packaged extension with disposable Brave and Firefox profiles and the actual
   host. Verify nav, iframe, lock and block during approval, autofill and account switching.
 - [ ] Test fresh Amethyst and a second signed client in an emulator and on GrapheneOS.
   Verify the no-provider fallback, substituted package certificate, lock race, document
-  picker backup/restore both ways, native ABI loading and autofill regression.
+  picker backup/restore both ways, API 26 and current Android signing and autofill regression.
 - [ ] Test independent NIP-46 clients, relay disconnect and revoke during network writes.
-  No live relay, production vault, deployment, tag, release, or default branch push.
+  Use disposable identities only.
 
 ### Nostr review follow-up
 
 - [x] Hold the local block from the start of revocation until the feed confirms it.
   Keep refusing during this unlock if persistence fails, report failure and allow retry.
   Reject stale-session revocation. Count Unicode code points in both backup passphrase checks.
-- [ ] Check the real daemon on a host with Unix socket support. This isolated computer
-  denies socket(AF_UNIX). The native host passed with a local test CLI in its place.
+- [x] Real daemon and two disposable homes passed all ten checks in PR #3 CI (51436410879).
 
 The CI daemon step builds Sol from the go.mod pin, starts two disposable homes and
 exercises native Nostr public key, signing, in-flight cancellation and subsequent block.
 The test uses no release credentials. Keep installed browser/device checks separate.
+
+
+### Android packaging follow-up
+
+PR #3 merged at 10f6294. Signed Latest 51437164333 stopped because the APK included JNI.
+Replace ACINQ with pinned pure Java Bouncy Castle 1.87 and enforce the same native-code
+check during APK builds. Preserve NIP-55, the envelope and the Sol release policy.
+See design/DESIGN.md for source and vector provenance. Check Amethyst on hardware
+with a disposable identity before relying on device interoperability.

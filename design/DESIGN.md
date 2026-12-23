@@ -492,13 +492,22 @@ btcutil/bech32, coder/websocket, and go-nostr/nip44 are imported directly. Revie
 API use, size, nonce and decoding paths, not a cryptographic audit. NIP-44 v2 is used
 for transport only. Its Go API requires a hex transport secret string which cannot be
 zeroed deterministically. The session signing scalar is cleared on exit. Inspect dependency
-versions, native build provenance, release notices and memory lifetime before approval.
+versions, artifact provenance, release notices and memory lifetime before approval.
 
-Android uses the ACINQ secp256k1-kmp 0.26.0 JNI .so files, pinned by SHA-256 in android/secp.sh,
-without Kotlin, Gradle or wrappers. The five JNI declarations were adapted from
-src/jvmMain/java/fr/acinq/secp256k1/Secp256k1CFunctions.java (Apache-2.0, see LICENSE).
-Java implements the fixed npub wire encoding per BIP-173. Signing and key validation
-use libsecp256k1. Linux JVM tests use the matching JNI build. Go and Java verify
+Android and JVM tests use the pure Java Bouncy Castle lightweight API from
+org.bouncycastle:bcprov-jdk15to18:1.87 (MIT, SHA-256 in android/secp.sh). This replaces
+ACINQ JNI to preserve the pure Java release gate. No provider registration or changes
+to the vault's JCA providers. ECKeyPairGenerator uses SecureRandom, ECPrivateKeyParameters
+validates scalars, and FixedPointCombMultiplier derives the x-only key as in BC's signer.
+BIP340Signer uses fresh auxiliary randomness and verifies the result before returning it.
+Destroy the BC private parameters and wipe byte buffers. JVM BigInteger copies cannot
+be reliably wiped. Upstream review follow-up bcgit/bc-java@cabbe36 and revisions
+d9cfcb0 and a219442 were checked against the r1rv87 source. No independent audit claimed.
+Java implements the fixed npub wire encoding per BIP-173. Go and Java verify
 testdata/nostr.json, derived from public BIP340 vector 0 and synthetic AES-GCM inputs.
 The NIP-44 test uses the first v2 valid encryption vector from go-nostr's nip44_test.go.
 Dependency notices are in design/licenses/nostr.txt. No upstream app code was vendored.
+testdata/bip340.csv contains the first seven fields of all 19 bitcoin/bips
+bip-0340/test-vectors.csv cases at 200f9b26fe0a2f235a2af8b30c4be9f12f6bc9cb
+(CC0-1.0 option). Java runs all cases. Go repeats all four signing fixtures with
+32-byte messages. Fixed auxiliary randomness is only used in tests.

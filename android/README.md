@@ -61,6 +61,10 @@ android/build.sh       # build/solcrypt.apk, signed with a debug key kept in the
 android/test.sh        # the pure-Java tests on the JDK (no device)
 ```
 
+The APK and JVM tests fetch the SHA-256 pinned Java 8 Bouncy Castle 1.87 JAR
+from Maven Central via `secp.sh` for Nostr signing. No native binaries are needed.
+The APK build requires `aapt` to check the finished package for native code.
+
 The toolchain needs no Android SDK manager: `android.jar` is Robolectric's `android-all` for
 API 34 from Maven Central (all framework classes and the framework `resources.arsc`, which
 `aapt2 link` accepts), the dexer is D8 if you put an `r8.jar` in the toolchain directory, else
