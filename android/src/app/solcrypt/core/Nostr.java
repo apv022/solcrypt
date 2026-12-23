@@ -62,7 +62,7 @@ public final class Nostr {
 
     /** Dedicated encrypted file compatible with the desktop signer backup. */
     public static String backup(Session session, String hex, String password) throws GeneralSecurityException {
-        require(password.length() >= 12);
+        require(password.codePointCount(0, password.length()) >= 12);
         byte[] salt = Crypto.random(16), nonce = Crypto.random(12);
         byte[] key = Crypto.deriveKey(password, salt, Crypto.DEFAULT_ITER);
         byte[] data = Arrays.copyOf(MARKER, MARKER.length + 32);

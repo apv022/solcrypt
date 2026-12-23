@@ -35,6 +35,7 @@ final class NostrTest {
             String note = "{\"kind\":1,\"content\":\"#test %25\",\"tags\":[],\"created_at\":1000}";
             String signed = Nostr.sign(s, pub, note, 1000);
             T.check(signed.contains(pub), "signed");
+            T.throwsA(IllegalArgumentException.class, () -> Nostr.backup(s, pub, "🌿🌿🌿🌿🌿🌿"), "short Unicode passphrase");
             String backup = Nostr.backup(s, pub, "second disposable");
             Session other = new Session(new Clock("secondary"));
             other.setup("other dummy", Crypto.MIN_ITER);

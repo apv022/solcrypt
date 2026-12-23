@@ -103,7 +103,7 @@ func (a *App) startBunker(st *vault.State, relay string) (string, error) {
 					continue
 				}
 				a.mu.Lock()
-				if a.st != st || a.signer.remote != b || st.SignerRecord(blockName("remote:"+event.Pub)) != "" {
+				if a.st != st || a.signer.remote != b || a.signer.blocking["remote:"+event.Pub] || st.SignerRecord(blockName("remote:"+event.Pub)) != "" {
 					a.mu.Unlock()
 					clear(key[:])
 					return

@@ -68,7 +68,7 @@ public final class NostrBackupActivity extends BaseActivity {
             public void onClick(View v) {
                 if (!current() || !hasWindowFocus()) return;
                 final String pw = master.getText().toString(), phrase = pass.getText().toString();
-                if (key != null && (pw.equals(phrase) || phrase.length() < 12 || !phrase.equals(confirm.getText().toString()))) {
+                if (key != null && (pw.equals(phrase) || phrase.codePointCount(0, phrase.length()) < 12 || !phrase.equals(confirm.getText().toString()))) {
                     pass.setError("Choose a distinct passphrase and confirm it");
                     return;
                 }

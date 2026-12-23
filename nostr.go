@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/apv022/sol/sdk/go/sol"
 	"github.com/apv022/solcrypt/vault"
@@ -162,7 +163,7 @@ func (a *App) manageSigner(ctx context.Context, st *vault.State, vk []byte, in o
 		}
 		return id, a.saveSigner(ctx, st, name, base64.StdEncoding.EncodeToString(append(nonce, blob...)))
 	case "backup":
-		if len(in.Passphrase) < 12 || in.Passphrase == in.Password {
+		if utf8.RuneCountInString(in.Passphrase) < 12 || in.Passphrase == in.Password {
 			return nil, denied
 		}
 		k, err := readKey(st, vk, in.Key)
@@ -189,14 +190,39 @@ func (a *App) manageSigner(ctx context.Context, st *vault.State, vk []byte, in o
 		if !validClient(in.Client) {
 			return nil, denied
 		}
+		if !a.beginRevoke(st, in.Client) {
+			return nil, denied
+		}
+		// Do not reopen the session on an append error. The caller gets an
+		// error and can retry, while the temporary refusal lasts until lock.
+		if err := a.saveSigner(ctx, st, blockName(in.Client), in.Client); err != nil {
+			return nil, err
+		}
 		a.mu.Lock()
-		a.signer.cancelClient(in.Client)
-		a.mu.Unlock()
-		return true, a.saveSigner(ctx, st, blockName(in.Client), in.Client)
+		defer a.mu.Unlock()
+		if a.st != st || st.SignerRecord(blockName(in.Client)) != in.Client {
+			return nil, denied
+		}
+		delete(a.signer.blocking, in.Client)
+		return true, nil
 	case "approve":
 		return a.approve(ctx, st, vk, in)
 	}
 	return nil, denied
+}
+
+func (a *App) beginRevoke(st *vault.State, client string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.st != st || st == nil {
+		return false
+	}
+	if a.signer.blocking == nil {
+		a.signer.blocking = map[string]bool{}
+	}
+	a.signer.blocking[client] = true
+	a.signer.cancelClient(client)
+	return true
 }
 
 // Bind encryption to the same unlocked state that passed reauthentication.

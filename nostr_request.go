@@ -129,10 +129,11 @@ type request struct {
 
 // All transitions are serialized by App.mu. No durable grant is created by approval.
 type signerState struct {
-	remote  *bunker
-	pending *request
-	seen    map[string]time.Time
-	recent  map[string]bool
+	blocking map[string]bool // Local refusal starts before the encrypted feed write.
+	remote   *bunker
+	pending  *request
+	seen     map[string]time.Time
+	recent   map[string]bool
 }
 
 func (s *signerState) cancelPending() {
@@ -144,6 +145,7 @@ func (s *signerState) cancelPending() {
 func (s *signerState) cancelAll() {
 	s.cancelPending()
 	s.recent = nil
+	s.blocking = nil
 	if s.remote != nil {
 		s.remote.cancel()
 		s.remote = nil
@@ -209,7 +211,7 @@ func (a *App) queue(ctx context.Context, client, method, id, raw string) (any, e
 		}
 	}
 	replay := client + "\x00" + id
-	if ctx.Err() != nil || a.vk == nil || s.pending != nil || a.st.SignerRecord(blockName(client)) != "" || len(s.seen) >= 1024 || !s.seen[replay].IsZero() {
+	if ctx.Err() != nil || a.vk == nil || s.pending != nil || s.blocking[client] || a.st.SignerRecord(blockName(client)) != "" || len(s.seen) >= 1024 || !s.seen[replay].IsZero() {
 		a.mu.Unlock()
 		return nil, denied
 	}

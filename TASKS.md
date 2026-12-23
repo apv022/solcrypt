@@ -243,3 +243,11 @@ CI uses the same hosted Android SDK and D8 as Signed Latest after Maven Central 
   picker backup/restore both ways, native ABI loading and autofill regression.
 - [ ] Test independent NIP-46 clients, relay disconnect and revoke during network writes.
   No live relay, production vault, deployment, tag, release, or default branch push.
+
+### Nostr review follow-up
+
+- [x] Hold the local block from the start of revocation until the feed confirms it.
+  Keep refusing during this unlock if persistence fails, report failure and allow retry.
+  Reject stale-session revocation. Count Unicode code points in both backup passphrase checks.
+- [ ] Check the real daemon on a host with Unix socket support. This isolated computer
+  denies socket(AF_UNIX). The native host passed with a local test CLI in its place.

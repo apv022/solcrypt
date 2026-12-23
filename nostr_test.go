@@ -207,3 +207,42 @@ func TestBIP340VectorZero(t *testing.T) {
 		t.Fatal("BIP340 vector 0")
 	}
 }
+
+func TestRevokeBeforeFeedAcknowledgement(t *testing.T) {
+	a := newEnv(t).a1
+	createTestIdentity(t, a)
+	st, _ := a.state()
+	remote := "remote:" + strings.Repeat("a", 64)
+	for _, client := range []string{site, remote} {
+		if !a.beginRevoke(st, client) {
+			t.Fatal("could not start block")
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { _, err := a.queue(ctx, client, "get_public_key", vault.RandomHex(16), ""); done <- err }()
+		select {
+		case err := <-done:
+			if err != denied {
+				t.Fatal("request not denied")
+			}
+		case <-time.After(2 * time.Second):
+			cancel()
+			t.Fatal("admitted request while revoke was awaiting persistence")
+		}
+		cancel()
+	}
+	a.lock()
+	call(t, a, "solcrypt.unlock", map[string]string{"password": pw})
+	if a.beginRevoke(st, site) {
+		t.Fatal("stale revoke touched a fresh session")
+	}
+}
+
+func TestSignerBackupRejectsShortUnicodePassphrase(t *testing.T) {
+	a := newEnv(t).a1
+	key := createTestIdentity(t, a)
+	args := map[string]string{"op": "backup", "password": pw, "passphrase": "🌿🌿🌿", "key": key}
+	if raw(a, owner, args, opts{}).code == 200 {
+		t.Fatal("accepted three-character passphrase")
+	}
+}
