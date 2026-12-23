@@ -287,3 +287,4 @@ client on the disposable Android runner. Repeat on GrapheneOS in one profile.
 New Nostr identity routes to the existing signer flow on both platforms.
 Existing backup pickers remain user-directed. No stored passphrase or folder access.
 - Isolate emulator resources on a fresh runner and capture boot failures before the device test.
+- Use an explicit temporary AVD home independent of the runner SDK defaults.

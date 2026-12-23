@@ -6,9 +6,11 @@ export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 image='system-images;android-35;google_apis;x86_64'
 "$sdkmanager" emulator platform-tools "$image" >/dev/null
-echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n disposable -k "$image"
+export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+mkdir -p "$ANDROID_AVD_HOME"
+echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -p "$ANDROID_AVD_HOME/disposable.avd" -n disposable -k "$image"
 df -h /tmp
-echo 'disk.dataPartition.size=2048M' >> "$HOME/.android/avd/disposable.avd/config.ini"
+echo 'disk.dataPartition.size=2048M' >> "$ANDROID_AVD_HOME/disposable.avd/config.ini"
 sudo chown "$(id -u)" /dev/kvm
 "$ANDROID_HOME/emulator/emulator" -avd disposable -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 4096 >"$RUNNER_TEMP/emulator.log" 2>&1 &
 pid=$!
