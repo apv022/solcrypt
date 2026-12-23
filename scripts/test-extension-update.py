@@ -31,17 +31,30 @@ def owner(op, **kwargs):
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True)
     return json.loads(result.stdout)
 
+def observe(page, expression):
+    # The extension CSP rejects Playwright's wait_for_function eval helper.
+    # Observe test storage through DevTools without changing the page CSP.
+    session = browser.new_cdp_session(page)
+    try:
+        response = session.send('Runtime.evaluate', dict(expression=expression, awaitPromise=True, returnByValue=True))
+        assert 'exceptionDetails' not in response
+        return response['result'].get('value')
+    finally:
+        session.detach()
+
 def options():
     page = browser.new_page()
     page.goto(url)
     page.bring_to_front()
     page.click('#test')
-    page.wait_for_function("document.querySelector('#dot').classList.contains('ok')")
+    page.locator('#dot.ok, #dot.bad, #dot.warn').wait_for()
+    print(page.inner_text('#status-text'), flush=True)
+    assert page.locator('#dot.ok').count()
     return page
 
 def check(page, expected):
     page.click('#check-update')
-    page.wait_for_function("!document.querySelector('#check-update').disabled")
+    page.locator('#check-update:enabled').wait_for()
     status = page.inner_text('#update-status')
     print(status, flush=True)
     assert expected in status
@@ -50,9 +63,9 @@ def answer(page, keys):
     page.click('#apply-update')
     cmd = ['xdotool','search','--sync','--onlyvisible','--name','^SolCrypt update$']
     win = subprocess.check_output(cmd,timeout=15).decode().splitlines()[0]
-    time.sleep(.4)
+    time.sleep(.6)
     subprocess.run(['xdotool','windowfocus',win,'key',*keys], check=True)
-    time.sleep(1)
+    time.sleep(2)
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch_persistent_context(str(profile),
@@ -61,16 +74,16 @@ with sync_playwright() as pw:
         args=['--disable-extensions-except='+str(ext),'--load-extension='+str(ext)])
     browser.set_default_timeout(15000)
     # Intercept the synthetic form locally. No test credential may leave the fixture.
-    browser.route('**/*', lambda route: route.fulfill(content_type='text/html',
+    browser.route('https://**/*', lambda route: route.fulfill(content_type='text/html',
         body='<form><input autocomplete="username"><input type="password" autocomplete="current-password"></form>')
         if route.request.url == 'https://github.com/login' else route.abort())
     p = options()
     check(p,'Up to date')
-    p.evaluate("chrome.storage.local.set({updateFixture:'retained'})")
+    observe(p, "chrome.storage.local.set({updateFixture:'retained'})")
     shutil.copy2(sys.argv[2], app.with_suffix('.new'))
     app.with_suffix('.new').replace(app)
     check(p,'offers 0.3.1')
-    p.evaluate("document.querySelector('#apply-update').click()")
+    observe(p, "document.querySelector('#apply-update').click()")
     assert p.is_enabled('#apply-update')
     answer(p,['Escape'])
     assert 'No change' in p.inner_text('#update-status')
@@ -80,8 +93,8 @@ with sync_playwright() as pw:
     assert json.loads((ext/'manifest.json').read_text())['version']=='0.3.1'
     p=options()
     check(p,'Up to date')
-    assert p.evaluate('chrome.runtime.getManifest().version')=='0.3.1'
-    assert p.evaluate("chrome.storage.local.get('updateFixture')")=={'updateFixture':'retained'}
+    assert observe(p, 'chrome.runtime.getManifest().version')=='0.3.1'
+    assert observe(p, "chrome.storage.local.get('updateFixture')")=={'updateFixture':'retained'}
     site=browser.new_page()
     site.goto('https://github.com/login')
     site.wait_for_function("!!window.nostr")
@@ -95,10 +108,10 @@ with sync_playwright() as pw:
     key=owner('create')['Hex']
     owner('approve',token=pending['Token'],key=key)
     assert site.evaluate('window.resultKey')==key
-    result=p.evaluate("""async id => {
+    result=observe(p, """(async id => {
       const tab=(await chrome.tabs.query({url:'https://github.com/login'}))[0];
       return chrome.runtime.sendMessage({type:'ext.fillTab',tabId:tab.id,id});
-    }""",sys.argv[3])
+    })(""" + json.dumps(sys.argv[3]) + ")")
     assert result['ok']
     assert site.locator('input[type=password]').input_value()=='E2E-pass-2'
     browser.close()
