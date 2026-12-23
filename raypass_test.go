@@ -422,6 +422,53 @@ func TestDryRunChangesNothing(t *testing.T) {
 	}
 }
 
+// A dry run of an action that answers with a secret says what it would give, never the secret, and
+// save_login's does not tell whether a password is the saved one.
+func TestDryRunGivesNoSecret(t *testing.T) {
+	e := newEnv(t)
+	call(t, e.a1, "solcrypt.setup", map[string]any{"password": pw})
+	id := call(t, e.a1, "solcrypt.add", map[string]any{"type": "login", "name": "A", "user": "u", "pass": "s3cret-pass", "notes": "s3cret-note",
+		"totp": "JBSWY3DPEHPK3PXP", "urls": []string{"https://a.com"}}).obj(t)["id"].(string)
+	for name, args := range map[string]any{
+		"solcrypt.get":    map[string]any{"id": id},
+		"solcrypt.totp":   map[string]any{"id": id},
+		"solcrypt.fill":   map[string]any{"id": id, "url": "https://a.com"},
+		"solcrypt.export": map[string]any{"format": "json"},
+	} {
+		r := raw(e.a1, name, args, opts{dry: true})
+		o := r.obj(t)
+		if r.code != 200 || o["dry_run"] != true || len(o) != 2 || strings.Contains(string(r.body), "s3cret") || strings.Contains(string(r.body), "code") {
+			t.Errorf("%s: %d %s", name, r.code, r.body)
+		}
+		if name != "solcrypt.export" { // still checks what the real call would
+			expectErr(t, raw(e.a1, name, map[string]any{"id": "ffffffffffffffff", "url": "https://a.com"}, opts{dry: true}), 404, "not_found")
+		}
+	}
+	save := func(pass string) string {
+		return string(raw(e.a1, "solcrypt.save_login", map[string]any{"url": "https://a.com", "user": "u", "pass": pass}, opts{dry: true}).body)
+	}
+	if right, wrong := save("s3cret-pass"), save("a guess"); right != wrong {
+		t.Fatalf("save_login's dry run tells a right password from a wrong one:\n%s\n%s", right, wrong)
+	}
+}
+
+// Two items of one file with the same id are two items.
+func TestImportSameIDTwice(t *testing.T) {
+	src, dst := newEnv(t), newEnv(t)
+	for _, e := range []*env{src, dst} {
+		call(t, e.a1, "solcrypt.setup", map[string]any{"password": pw})
+	}
+	a := call(t, src.a1, "solcrypt.add", map[string]any{"type": "note", "name": "One", "notes": "first"}).obj(t)["id"].(string)
+	b := call(t, src.a1, "solcrypt.add", map[string]any{"type": "note", "name": "Two", "notes": "second"}).obj(t)["id"].(string)
+	data := call(t, src.a1, "solcrypt.export", map[string]any{"format": "json"}).obj(t)["data"].(string)
+	if n := call(t, dst.a1, "solcrypt.import", map[string]any{"data": strings.ReplaceAll(data, b, a)}).obj(t)["imported"]; n != float64(2) {
+		t.Fatalf("imported %v", n)
+	}
+	if rows := call(t, dst.a1, "solcrypt.list", nil).arr(t); len(rows) != 2 {
+		t.Fatalf("%v", rows)
+	}
+}
+
 // A dry-run unlock checks the password like the real call (DESIGN.md: dry runs validate exactly
 // as the real call would) and stays locked either way.
 func TestDryRunUnlockChecksPassword(t *testing.T) {
@@ -737,9 +784,12 @@ func TestServesUI(t *testing.T) {
 			t.Fatalf("%s: %d", p, w.Code)
 		}
 	}
-	r := raw(e.a1, "solcrypt.status", nil, opts{})
-	_ = r
 	w := httptest.NewRecorder()
+	e.a1.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/test/", nil))
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("the app serves its own tests: %d", w.Code)
+	}
+	w = httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/_sol/actions/solcrypt.status", strings.NewReader("{}"))
 	req.Header.Set("Sol-Self", "1")
 	e.a1.Handler().ServeHTTP(w, req)
@@ -863,6 +913,16 @@ func TestInsecurePage(t *testing.T) {
 	}
 	if f := call(t, e.a1, "solcrypt.fill", map[string]any{"id": bank, "url": "https://bank.com/login"}).obj(t); f["pass"] != "b-pass" {
 		t.Fatal("https fill")
+	}
+	// Saving on the insecure page never touches, or tells apart, the https login: it adds one.
+	for _, pass := range []string{"b-pass", "typed on http"} {
+		out := call(t, e.a1, "solcrypt.save_login", map[string]any{"url": "http://www.bank.com/login", "user": "me", "pass": pass}).obj(t)
+		if out["id"] == bank {
+			t.Fatalf("save_login on http answered with the https login: %v", out)
+		}
+	}
+	if it := call(t, e.a1, "solcrypt.get", map[string]any{"id": bank}).obj(t); it["pass"] != "b-pass" {
+		t.Fatal("the https login's password changed")
 	}
 	// allow_insecure never lets a URL that does not match through.
 	expectErr(t, raw(e.a1, "solcrypt.fill", map[string]any{"id": bank, "url": "http://evil.com/", "allow_insecure": true}, opts{}), 403, "forbidden")

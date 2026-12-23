@@ -40,6 +40,23 @@ func TestRegistrable(t *testing.T) {
 		"192.168.1.1":             "192.168.1.1",
 		"co.uk":                   "co.uk",
 		"nas":                     "nas",
+		// The Public Suffix List's wildcards and exceptions, its names in ASCII, and the extra hosts.
+		"foo.ck":                             "foo.ck",
+		"a.foo.ck":                           "a.foo.ck",
+		"b.a.foo.ck":                         "a.foo.ck",
+		"www.ck":                             "www.ck",
+		"x.www.ck":                           "www.ck",
+		"city.kobe.jp":                       "city.kobe.jp",
+		"x.city.kobe.jp":                     "city.kobe.jp",
+		"a.b.kobe.jp":                        "a.b.kobe.jp",
+		"c.a.b.kobe.jp":                      "a.b.kobe.jp",
+		"alice.vercel.app":                   "alice.vercel.app",
+		"x.alice.atlassian.net":              "atlassian.net",
+		"s3.amazonaws.com":                   "s3.amazonaws.com",
+		"a.example.xn--55qx5d.cn":            "example.xn--55qx5d.cn",
+		"a.example.unlisted":                 "example.unlisted",
+		"a.wordpress.com":                    "a.wordpress.com",
+		"a.b.eu-west-1.elasticbeanstalk.com": "b.eu-west-1.elasticbeanstalk.com",
 	} {
 		if got := Registrable(in); got != want {
 			t.Errorf("%s: got %s want %s", in, got, want)
@@ -162,6 +179,10 @@ func TestInsecure(t *testing.T) {
 		{nil, "http://bank.com/", false},
 		{[]string{"https://bank.com"}, "ftp://bank.com", false},
 		{[]string{"https://x.com"}, "http://twitter.com/", true}, // equivalent domains count too
+		// An http URL of another host or domain says nothing about this page.
+		{[]string{"https://x.com", "http://twitter.com"}, "http://x.com/", true},
+		{[]string{"https://bank.com", "http://old.bank.com"}, "http://bank.com/", true},
+		{[]string{"https://login.bank.com", "http://bank.com"}, "http://bank.com/", false},
 	}
 	for _, c := range cases {
 		if got := Insecure(c.urls, c.page); got != c.want {

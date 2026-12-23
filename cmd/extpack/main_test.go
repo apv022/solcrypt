@@ -125,20 +125,16 @@ func TestSuffixesMatchURLMatch(t *testing.T) {
 			want = append(want, strings.Fields(l)...)
 		}
 	}
-	js, err := os.ReadFile("../../extension/lib/urlmatch.js")
+	js, err := os.ReadFile("../../extension/lib/suffixes.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	block := regexp.MustCompile(`(?s)const MULTI = new Set\(\[(.*?)\]\);`).FindSubmatch(js)
+	block := regexp.MustCompile("(?s)suffixes = `(.*?)`;").FindSubmatch(js)
 	if block == nil {
-		t.Fatal("no MULTI set in urlmatch.js")
+		t.Fatal("no suffixes in lib/suffixes.js")
 	}
-	var got []string
-	for _, m := range regexp.MustCompile(`'([^']+)'`).FindAllSubmatch(block[1], -1) {
-		got = append(got, string(m[1]))
-	}
-	if strings.Join(got, " ") != strings.Join(want, " ") {
-		t.Fatalf("extension/lib/urlmatch.js suffixes differ from urlmatch/suffixes.txt:\n%v\n%v", got, want)
+	if got := strings.Fields(string(block[1])); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("extension/lib/suffixes.js has %d rules, urlmatch/suffixes.txt %d, or they differ: run cmd/suffixes", len(got), len(want))
 	}
 }
 

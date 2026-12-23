@@ -23,10 +23,12 @@ import android.view.autofill.AutofillId;
 import android.view.autofill.AutofillValue;
 import android.widget.RemoteViews;
 
+import app.solcrypt.core.AutofillPick;
 import app.solcrypt.core.FormFields;
 import app.solcrypt.core.Item;
 import app.solcrypt.core.RecentFills;
 import app.solcrypt.core.Totp;
+import app.solcrypt.core.UrlMatch;
 import app.solcrypt.core.Vault;
 
 import java.util.List;
@@ -38,7 +40,8 @@ import java.util.List;
  * <app>" links it to the app for next time. Saves new or changed logins through SaveInfo
  * (deduplicated by user and domain, the old password kept in history), across a username screen
  * and a later password screen with FLAG_DELAY_SAVE (API 29+). Matching: androidapp://package, or
- * the web domain from known browsers only; nothing else ever fills on its own.
+ * the web domain from known browsers only (BrowserCerts); nothing else ever fills on its own. A
+ * login saved for https is not offered directly on a plain http page: the picker has it, and asks.
  *
  * Presentations are plain RemoteViews (the dropdown under the field), which every keyboard
  * supports; no inline (keyboard-strip) suggestions are offered.
@@ -51,7 +54,7 @@ public class RaypassAutofillService extends AutofillService {
     public void onFillRequest(FillRequest req, CancellationSignal cancel, FillCallback cb) {
         List<FillContext> ctx = req.getFillContexts();
         AssistStructure s = ctx.get(ctx.size() - 1).getStructure();
-        AutofillParser p = new AutofillParser(s);
+        AutofillParser p = new AutofillParser(this, s);
         if (p.url == null || getPackageName().equals(p.pkg) || !p.form.fillable()) {
             cb.onSuccess(null);
             return;
@@ -152,9 +155,11 @@ public class RaypassAutofillService extends AutofillService {
         FillResponse.Builder b = new FillResponse.Builder();
         boolean any = false;
         List<Item> matches = new java.util.ArrayList<>(v.match(p.url));
+        // A login saved for https on a plain http page only through the picker, which asks first.
+        for (int k = matches.size() - 1; k >= 0; k--) if (UrlMatch.insecure(matches.get(k).urls(), p.url)) matches.remove(k);
         if (p.form.password != null && p.form.username == null) {
             Item recent = v.get(String.valueOf(RecentFills.recent(p.url, SystemClock.elapsedRealtime())));
-            if (recent != null && Item.LOGIN.equals(recent.type) && recent.trashed() == 0) {
+            if (recent != null && Item.LOGIN.equals(recent.type) && recent.trashed() == 0 && !AutofillPick.unsafe(recent, p.url)) {
                 for (int k = matches.size() - 1; k >= 0; k--) if (matches.get(k).id.equals(recent.id)) matches.remove(k);
                 matches.add(0, recent);
             }
@@ -218,7 +223,7 @@ public class RaypassAutofillService extends AutofillService {
      */
     static Dataset pickDataset(Context c, AutofillParser p, boolean locked) {
         Intent i = new Intent(c, AutofillPickActivity.class).putExtra("url", p.url).putExtra("pkg", p.pkg)
-                .putExtra("browser", app.solcrypt.core.AutofillTarget.BROWSERS.contains(p.pkg));
+                .putExtra("browser", app.solcrypt.core.AutofillTarget.browser(p.pkg)).putExtra("trusted", p.trusted);
         if (p.form.username != null) i.putExtra("user_id", (AutofillId) p.form.username.id);
         if (p.form.password != null) i.putExtra("pass_id", (AutofillId) p.form.password.id);
         if (p.form.otp != null) i.putExtra("otp_id", (AutofillId) p.form.otp.id);
@@ -311,9 +316,11 @@ public class RaypassAutofillService extends AutofillService {
         // The values are in the latest structure; the fields may have been found in an earlier one.
         String user = "", pass = "", url = null;
         for (int i = ctx.size() - 1; i >= 0; i--) {
-            AutofillParser p = new AutofillParser(ctx.get(i).getStructure());
-            if (url == null) url = p.url;
-            if (pass.isEmpty() && p.form.password != null && p.form.password.text != null) pass = p.form.password.text;
+            AutofillParser p = new AutofillParser(this, ctx.get(i).getStructure());
+            if (pass.isEmpty() && p.form.password != null && p.form.password.text != null && !p.form.password.text.isEmpty()) {
+                pass = p.form.password.text;
+                url = p.url; // the page the password was typed on, whatever came after it
+            }
             if (user.isEmpty() && p.form.username != null && p.form.username.text != null) user = p.form.username.text;
         }
         if (url == null || pass.isEmpty()) {

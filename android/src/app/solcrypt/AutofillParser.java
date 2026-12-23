@@ -8,6 +8,7 @@ import android.view.autofill.AutofillId;
 import android.view.autofill.AutofillValue;
 
 import app.solcrypt.core.AutofillTarget;
+import app.solcrypt.core.BrowserCerts;
 import app.solcrypt.core.FormFields;
 
 import java.util.ArrayList;
@@ -28,13 +29,45 @@ final class AutofillParser {
     final String url;
     private final List<FormFields.Field> all = new ArrayList<>();
 
-    AutofillParser(AssistStructure s) {
+    /** Whether the app is a browser whose word for the web page is good (its certificate is known). */
+    final boolean trusted;
+
+    AutofillParser(android.content.Context c, AssistStructure s) {
         pkg = s.getActivityComponent() == null ? null : s.getActivityComponent().getPackageName();
         for (int i = 0; i < s.getWindowNodeCount(); i++) walk(s.getWindowNodeAt(i).getRootViewNode(), "", "");
-        AutofillTarget.Target t = AutofillTarget.resolve(pkg, all);
+        trusted = trusted(c, pkg);
+        AutofillTarget.Target t = AutofillTarget.resolve(pkg, trusted, all);
         url = t.url;
         fields = t.fields;
         form = FormFields.parse(fields);
+    }
+
+    private static boolean trusted(android.content.Context c, String pkg) {
+        if (pkg == null || !BrowserCerts.packages().contains(pkg)) return false;
+        try {
+            for (android.content.pm.Signature s : signers(c, pkg)) {
+                if (BrowserCerts.trusted(pkg, java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray()))) return true;
+            }
+        } catch (android.content.pm.PackageManager.NameNotFoundException | java.security.NoSuchAlgorithmException | RuntimeException e) {
+            // Not to be seen: not trusted.
+        }
+        return false;
+    }
+
+    /** The certificates pkg is signed with now and, on Android 9 and later, was before a rotation. */
+    @SuppressWarnings("deprecation")
+    private static android.content.pm.Signature[] signers(android.content.Context c, String pkg) throws android.content.pm.PackageManager.NameNotFoundException {
+        android.content.pm.PackageManager pm = c.getPackageManager();
+        android.content.pm.Signature[] s = null;
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            android.content.pm.SigningInfo i = pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo;
+            // Several signers at once is no browser we know: each would have to be checked.
+            if (i != null && !i.hasMultipleSigners()) s = i.getSigningCertificateHistory();
+        } else {
+            s = pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_SIGNATURES).signatures;
+            if (s != null && s.length != 1) s = null;
+        }
+        return s == null ? new android.content.pm.Signature[0] : s;
     }
 
     private void walk(AssistStructure.ViewNode n, String domain, String scheme) {

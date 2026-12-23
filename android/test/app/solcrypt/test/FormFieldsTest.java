@@ -65,6 +65,38 @@ final class FormFieldsTest {
             eq(Kind.PASSWORD, FormFields.classify(p), "french hint");
             eq(Kind.NONE, FormFields.classify(s), "search box");
         }});
+        test("autofill: the page's scheme counts, and only web pages do", new T.Case() { public void run() {
+            Field user = f("user"), pass = f("pass"), plain = f("plain");
+            user.webDomain = pass.webDomain = plain.webDomain = "bank.com";
+            user.webScheme = pass.webScheme = "https";
+            plain.webScheme = "http"; // an insecure frame of the same host
+            pass.focused = true;
+            AutofillTarget.Target t = AutofillTarget.resolve("com.android.chrome", true, Arrays.asList(user, plain, pass));
+            eq("https://bank.com", t.url, "url");
+            eq(2, t.fields.size(), "the http frame's field is left out");
+            for (String s : new String[]{"file", "data", "chrome-extension", "about"}) {
+                user.webScheme = s;
+                eq("androidapp://com.android.chrome", AutofillTarget.resolve("com.android.chrome", true, Arrays.asList(user)).url, s + " is no web page");
+            }
+            user.webScheme = null; // Android 8 does not say
+            eq("https://bank.com", AutofillTarget.resolve("com.android.chrome", true, Arrays.asList(user)).url, "no scheme");
+        }});
+        test("autofill: a browser is known by its certificate", new T.Case() { public void run() {
+            byte[] chrome = new byte[32];
+            String hex = "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83";
+            for (int i = 0; i < 32; i++) chrome[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
+            check(app.solcrypt.core.BrowserCerts.trusted("com.android.chrome", chrome), "Chrome");
+            check(!app.solcrypt.core.BrowserCerts.trusted("org.mozilla.firefox", chrome), "Chrome's certificate is not Firefox's");
+            chrome[31]++;
+            check(!app.solcrypt.core.BrowserCerts.trusted("com.android.chrome", chrome), "another certificate");
+            check(!app.solcrypt.core.BrowserCerts.trusted("com.android.chrome", null), "none");
+            check(!app.solcrypt.core.BrowserCerts.trusted("com.ecosia.android", chrome), "a browser with no known certificate");
+            check(AutofillTarget.browser("com.ecosia.android") && AutofillTarget.browser("app.vanadium.browser") && !AutofillTarget.browser("com.evil.app"), "browsers by name");
+            for (String p : app.solcrypt.core.BrowserCerts.packages()) check(AutofillTarget.BROWSERS.contains(p), p + " is a browser");
+            Field user = f("user");
+            user.webDomain = "bank.com";
+            eq("androidapp://com.android.chrome", AutofillTarget.resolve("com.android.chrome", false, Arrays.asList(user)).url, "Chrome's name alone");
+        }});
         test("autofill: form parse picks the username before the password", new T.Case() { public void run() {
             Field search = f("search"), user = f("user"), pass = f("pass"), remember = f("remember");
             search.idEntry = "search";
@@ -113,19 +145,19 @@ final class FormFieldsTest {
             pass.inputType = 0x81;
             evil.webDomain = "ads.example"; // a cross-site iframe on the same page
             evil.inputType = 0x81;
-            AutofillTarget.Target t = AutofillTarget.resolve("com.android.chrome", Arrays.asList(user, evil, pass));
+            AutofillTarget.Target t = AutofillTarget.resolve("com.android.chrome", true, Arrays.asList(user, evil, pass));
             eq("https://bank.example", t.url, "the top page");
             eq(Arrays.asList(user, pass), t.fields, "the iframe's field is dropped");
             evil.focused = true;
-            t = AutofillTarget.resolve("com.android.chrome", Arrays.asList(user, evil, pass));
+            t = AutofillTarget.resolve("com.android.chrome", true, Arrays.asList(user, evil, pass));
             eq("https://ads.example", t.url, "the focused frame decides");
             eq(Arrays.asList(evil), t.fields, "and only its fields are filled");
-            t = AutofillTarget.resolve("com.evil.app", Arrays.asList(user, evil, pass));
+            t = AutofillTarget.resolve("com.evil.app", false, Arrays.asList(user, evil, pass));
             eq("androidapp://com.evil.app", t.url, "apps are never believed about domains");
             eq(3, t.fields.size(), "an app's fields are its own");
             Field urlBar = f("bar"); // a browser's own screen: no web domain anywhere
-            eq("androidapp://com.android.chrome", AutofillTarget.resolve("com.android.chrome", Arrays.asList(urlBar)).url, "browser UI");
-            check(AutofillTarget.resolve(null, Arrays.asList(user)).url == null, "no package");
+            eq("androidapp://com.android.chrome", AutofillTarget.resolve("com.android.chrome", true, Arrays.asList(urlBar)).url, "browser UI");
+            check(AutofillTarget.resolve(null, false, Arrays.asList(user)).url == null, "no package");
         }});
     }
 }

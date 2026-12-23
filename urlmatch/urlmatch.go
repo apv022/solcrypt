@@ -2,8 +2,8 @@
 // (design/DESIGN.md "URL matching").
 //
 // Rules: URLs are normalized (lowercase scheme and host, https when no scheme is given). Two web
-// (http or https) URLs match when their registrable domains (eTLD+1, from an embedded short list of multi-part
-// public suffixes, else the last two labels) are equal; for IP addresses and localhost, host
+// (http or https) URLs match when their registrable domains (eTLD+1, from the embedded Public Suffix
+// List, suffixes.txt, else the last two labels) are equal; for IP addresses and localhost, host
 // and port must be equal. Any other scheme matches only the same scheme, host and port (so
 // javascript://bank.com/ is not bank.com). Android apps are androidapp://<package> and match exactly.
 // A few groups of registrable domains share one account (equivalent.txt: x.com and twitter.com,
@@ -19,6 +19,7 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"sync"
 )
 
 //go:embed suffixes.txt
@@ -27,20 +28,25 @@ var suffixesTxt string
 //go:embed equivalent.txt
 var equivalentTxt string
 
-var suffixes = map[string]bool{}
+// suffixes holds the rules of suffixes.txt: "co.uk", "*.ck" (every name under ck) and "!www.ck"
+// (except that one). Read once, when first asked: many commands never match a URL.
+var suffixes = sync.OnceValue(func() map[string]bool {
+	out := make(map[string]bool, 10000)
+	for _, line := range strings.Split(suffixesTxt, "\n") {
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+		for _, s := range strings.Fields(line) {
+			out[s] = true
+		}
+	}
+	return out
+})
 
 // group maps a registrable domain of equivalent.txt to its group's number (its line).
 var group = map[string]int{}
 
 func init() {
-	for _, line := range strings.Split(suffixesTxt, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "#") {
-			continue
-		}
-		for _, s := range strings.Fields(line) {
-			suffixes[strings.ToLower(s)] = true
-		}
-	}
 	for n, line := range strings.Split(equivalentTxt, "\n") {
 		if strings.HasPrefix(strings.TrimSpace(line), "#") {
 			continue
@@ -138,17 +144,21 @@ func Registrable(host string) string {
 	if literal(host) {
 		return host
 	}
-	labels := strings.Split(host, ".")
-	// The longest known suffix wins (s3.amazonaws.com over amazonaws.com).
-	for i := 0; i < len(labels)-1; i++ {
-		if suffixes[strings.Join(labels[i+1:], ".")] {
-			return strings.Join(labels[i:], ".")
+	rules := suffixes()
+	// tail is host without its first labels, before the label in front of it with the rest. The
+	// longest known suffix wins (s3.amazonaws.com over amazonaws.com).
+	for before, tail := host, host; ; {
+		_, parent, more := strings.Cut(tail, ".")
+		switch {
+		case !more: // one label left: always a suffix
+			return before
+		case rules["!"+tail]:
+			return tail
+		case rules[tail] || rules["*."+parent]:
+			return before // host itself when it is a suffix
 		}
+		before, tail = tail, parent
 	}
-	if len(labels) <= 2 {
-		return host
-	}
-	return strings.Join(labels[len(labels)-2:], ".")
 }
 
 // Host returns the lowercased host of a URL ("" if none), the package for androidapp:// URLs.
@@ -210,24 +220,22 @@ func web(scheme string) bool { return scheme == "http" || scheme == "https" }
 // Insecure reports whether page is a plain http page that urls match only through https URLs:
 // a login saved for a secure site, offered on an insecure page of the same site, where anyone on
 // the network can read what is typed. A login that also has a matching http URL was saved for
-// the insecure page on purpose, so it is not reported.
+// the insecure page on purpose, so it is not reported; but not when an https URL matches the page
+// better (http://twitter.com says nothing about x.com, nor http://old.bank.com about bank.com).
 func Insecure(urls []string, page string) bool {
 	p, ok := Parse(page)
 	if !ok || p.Scheme != "http" {
 		return false
 	}
-	secure := false
+	secure, plain := NoMatch, NoMatch
 	for _, raw := range urls {
-		if Match(raw, page) == 0 {
-			continue
+		if u, _ := Parse(raw); u.Scheme == "https" {
+			secure = max(secure, Match(raw, page))
+		} else {
+			plain = max(plain, Match(raw, page))
 		}
-		u, _ := Parse(raw)
-		if u.Scheme != "https" {
-			return false
-		}
-		secure = true
 	}
-	return secure
+	return secure > plain
 }
 
 // Best is the best Match of any of urls against page.

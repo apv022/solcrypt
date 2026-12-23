@@ -24,8 +24,8 @@ func TestManifestMarksSecrets(t *testing.T) {
 		"solcrypt.export":          {"password"},
 		"solcrypt.import":          {"data", "password"},
 		"solcrypt.save_login":      {"pass"},
-		"solcrypt.add":             {"pass", "totp", "notes", "fields", "seed", "privkey", "passphrase", "number", "cvv"},
-		"solcrypt.update":          {"pass", "totp", "notes", "fields", "seed", "privkey", "passphrase", "number", "cvv"},
+		"solcrypt.add":             {"pass", "totp", "notes", "fields", "seed", "privkey", "passphrase", "number", "cvv", "history"},
+		"solcrypt.update":          {"pass", "totp", "notes", "fields", "seed", "privkey", "passphrase", "number", "cvv", "history"},
 	}
 	for name, keys := range secretArgs {
 		a, ok := m.Action(name)

@@ -47,7 +47,7 @@ import java.util.Locale;
  */
 public class AutofillPickActivity extends BaseActivity {
     private String url, pkg, label;
-    private boolean browser, showingList, showAll;
+    private boolean browser, linkable, showingList, showAll;
     private List<Item> ranked = new ArrayList<>();
     private final List<Item> shown = new ArrayList<>();
     private final Adapter adapter = new Adapter();
@@ -67,11 +67,13 @@ public class AutofillPickActivity extends BaseActivity {
         url = in.getStringExtra("url");
         pkg = in.getStringExtra("pkg");
         browser = in.getBooleanExtra("browser", false);
+        // A browser we cannot verify stands for every site it shows: a login must not be linked to it.
+        linkable = !browser || in.getBooleanExtra("trusted", false) && !url.startsWith("androidapp://");
         if (url == null || UrlMatch.parse(url) == null) {
             finish();
             return;
         }
-        label = browser || !url.startsWith("androidapp://") ? UrlMatch.displayHost(url) : appLabel(pkg);
+        label = !url.startsWith("androidapp://") ? UrlMatch.displayHost(url) : appLabel(pkg);
         getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         if (repo.vault() != null) {
             showList();
@@ -130,14 +132,15 @@ public class AutofillPickActivity extends BaseActivity {
         remember = new CheckBox(this);
         remember.setText("Remember for " + label);
         remember.setTextColor(Ui.color(this, R.color.text));
-        remember.setChecked(true);
+        remember.setChecked(linkable);
+        remember.setVisibility(linkable ? View.VISIBLE : View.GONE);
         col.addView(remember, Ui.matchWrap(this, 8));
 
         ListView list = new ListView(this);
         list.setAdapter(adapter);
         list.setDivider(null);
         list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            public void onItemClick(AdapterView<?> parent, View view, int pos, long id) { pick(shown.get(pos)); }
+            public void onItemClick(AdapterView<?> parent, View view, int pos, long id) { ask(shown.get(pos)); }
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
         lp.topMargin = Ui.dp(this, 6);
@@ -185,6 +188,21 @@ public class AutofillPickActivity extends BaseActivity {
         return false;
     }
 
+    /** Picks it, after a question when the page is plain http and the login is kept for https. */
+    private void ask(final Item it) {
+        if (!AutofillPick.unsafe(it, url)) {
+            pick(it);
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("This page isn’t secure")
+                .setMessage("Anyone on this network could read what is filled into " + label + ", because the page doesn’t use https. This login was saved for a site that does.")
+                .setNegativeButton("Don’t fill", null)
+                .setPositiveButton("Fill anyway", new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int which) { pick(it); }
+                }).show();
+    }
+
     /** Fills it into this screen, links it when asked, and hands the dataset back. */
     private void pick(Item picked) {
         Vault v = repo.vault();
@@ -218,7 +236,7 @@ public class AutofillPickActivity extends BaseActivity {
             Toast.makeText(this, "This login has nothing to fill here", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (remember.isChecked() && !containsId(v.match(url), it.id)) {
+        if (linkable && remember.isChecked() && !containsId(v.match(url), it.id)) {
             try {
                 repo.commit(v.rememberUrl(it.id, url, System.currentTimeMillis()));
             } catch (Exception e) {

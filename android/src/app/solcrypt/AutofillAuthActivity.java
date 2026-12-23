@@ -68,7 +68,7 @@ public class AutofillAuthActivity extends BaseActivity {
         AssistStructure st = getIntent().getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE);
         FillResponse r = null;
         if (st != null && repo.vault() != null) {
-            AutofillParser p = new AutofillParser(st);
+            AutofillParser p = new AutofillParser(this, st);
             if (p.url != null) r = RaypassAutofillService.response(this, p, repo.vault(), getIntent().getBundleExtra(AutofillManager.EXTRA_CLIENT_STATE));
         }
         if (r == null) {

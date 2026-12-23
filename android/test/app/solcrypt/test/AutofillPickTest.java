@@ -42,6 +42,21 @@ final class AutofillPickTest {
             eq(0, v.match("androidapp://com.twitter.android").size(), "an app matches only a login linked to it");
         }});
 
+        test("autofill: an https login on a plain http page is asked about, and kept from being changed there", new T.Case() { public void run() throws Exception {
+            Vault v = new Vault(new Clock("d"));
+            Item bank = v.get(add(v, "Bank", "https://bank.com")), other = v.get(add(v, "Other", "https://other.com")),
+                    router = v.get(add(v, "Router", "http://192.168.1.1")), none = v.get(add(v, "No site"));
+            check(AutofillPick.unsafe(bank, "http://bank.com"), "its own site, insecure");
+            check(AutofillPick.unsafe(bank, "http://evil.com"), "an https login picked by hand on an http page");
+            check(!AutofillPick.unsafe(bank, "https://bank.com") && !AutofillPick.unsafe(bank, "androidapp://com.bank"), "nothing insecure");
+            check(!AutofillPick.unsafe(router, "http://192.168.1.1") && !AutofillPick.unsafe(none, "http://192.168.1.1"), "saved for http, or for no site");
+            check(!AutofillPick.unsafe(other, "ftp://other.com"), "not a web page");
+            String[] out = new String[2];
+            v.saveLogin("http://bank.com", "u-Bank", "typed on http", null, 9, out);
+            eq("true", out[1], "a login of its own");
+            eq("p", v.get(bank.id).str("pass"), "the https login's password");
+        }});
+
         test("autofill: the curated table and package words only order the picker", new T.Case() { public void run() throws Exception {
             eq("x.com", AppDomains.domain("com.twitter.android"), "X");
             eq("amazon.com", AppDomains.domain("com.amazon.mShop.android.shopping"), "case-insensitive");
@@ -77,7 +92,7 @@ final class AutofillPickTest {
             pass.inputType = 0x81;
             pass.focused = true;
             pass.webDomain = "linkedin.com";
-            AutofillTarget.Target app = AutofillTarget.resolve(pkg, Arrays.asList(user, pass));
+            AutofillTarget.Target app = AutofillTarget.resolve(pkg, false, Arrays.asList(user, pass));
             eq("androidapp://" + pkg, app.url, "native app cannot assert a web origin");
             FormFields.Form form = FormFields.parse(app.fields);
             check(form.username == user && form.password == pass, "both fields detected");

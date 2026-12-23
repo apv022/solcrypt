@@ -13,9 +13,9 @@ import (
 
 // The web UI (ui/), the Sol UI kit at /kit/ and the SDK's sol.js bridge at /sol.js, the same
 // layout as Sol's own apps. Nothing here is cached by a service worker or holds secrets: the
-// UI asks for everything through actions.
+// UI asks for everything through actions. Its tests (ui/test) are not part of the app.
 
-//go:embed ui
+//go:embed ui/*.html ui/*.css ui/*.js ui/*.svg
 var uiFS embed.FS
 
 func (a *App) buildHandler() http.Handler {

@@ -448,7 +448,8 @@ public final class Vault {
         if (pass == null || pass.isEmpty()) throw new BadInput("pass is required");
         if (user == null) user = "";
         for (Item it : match(url)) {
-            if (!it.str("user").equals(user)) continue;
+            // A plain http page must not change (or tell apart) the password of a site saved for https.
+            if (!it.str("user").equals(user) || UrlMatch.insecure(it.urls(), url)) continue;
             out[0] = it.id;
             out[1] = "false";
             if (it.str("pass").equals(pass)) return new ArrayList<>();

@@ -8,35 +8,9 @@
 (function (root) {
   'use strict';
 
-  // Public suffixes with more than one label: the same list as urlmatch/suffixes.txt
-  // (cmd/extpack's test keeps them equal). Anything not listed has a one-label suffix, so the
-  // registrable domain is the last two labels.
-  const MULTI = new Set([
-    'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'me.uk', 'net.uk', 'ltd.uk', 'plc.uk', 'sch.uk',
-    'nhs.uk', 'police.uk', 'com.au', 'net.au', 'org.au', 'edu.au', 'gov.au', 'asn.au', 'id.au',
-    'co.nz', 'org.nz', 'net.nz', 'govt.nz', 'ac.nz', 'co.jp', 'ne.jp', 'or.jp', 'ac.jp',
-    'go.jp', 'ad.jp', 'ed.jp', 'gr.jp', 'lg.jp', 'co.kr', 'or.kr', 'ne.kr', 'go.kr', 'ac.kr',
-    'co.in', 'net.in', 'org.in', 'firm.in', 'gen.in', 'ind.in', 'ac.in', 'gov.in', 'com.br',
-    'net.br', 'org.br', 'gov.br', 'edu.br', 'com.cn', 'net.cn', 'org.cn', 'gov.cn', 'edu.cn',
-    'com.tw', 'org.tw', 'net.tw', 'edu.tw', 'gov.tw', 'com.hk', 'org.hk', 'net.hk', 'edu.hk',
-    'gov.hk', 'com.sg', 'org.sg', 'net.sg', 'edu.sg', 'gov.sg', 'com.my', 'org.my', 'net.my',
-    'com.mx', 'org.mx', 'gob.mx', 'edu.mx', 'com.ar', 'org.ar', 'gob.ar', 'com.tr', 'org.tr',
-    'gov.tr', 'edu.tr', 'co.za', 'org.za', 'gov.za', 'co.il', 'org.il', 'ac.il', 'gov.il',
-    'com.ua', 'org.ua', 'net.ua', 'co.id', 'or.id', 'ac.id', 'go.id', 'com.ph', 'org.ph',
-    'com.vn', 'net.vn', 'com.pk', 'org.pk', 'com.ng', 'org.ng', 'com.eg', 'com.sa', 'co.th',
-    'in.th', 'ac.th', 'go.th', 'com.co', 'com.pe', 'com.ve', 'co.at', 'or.at', 'com.pl',
-    'net.pl', 'org.pl', 'com.ru', 'com.es', 'org.es', 'com.gr', 'com.cy', 'com.mt', 'co.ke',
-    'com.bd', 'com.np', 'com.lk', 'github.io', 'gitlab.io', 'bitbucket.io', 'codeberg.page',
-    'readthedocs.io', 'gitbook.io', 'herokuapp.com', 'appspot.com', 'blogspot.com',
-    'pythonanywhere.com', 'netlify.app', 'vercel.app', 'now.sh', 'pages.dev', 'workers.dev',
-    'trycloudflare.com', 'web.app', 'firebaseapp.com', 'azurewebsites.net',
-    'azurestaticapps.net', 'cloudapp.net', 'cloudfront.net', 's3.amazonaws.com',
-    'cloudfunctions.net', 'fly.dev', 'onrender.com', 'glitch.me', 'repl.co', 'surge.sh',
-    'deno.dev', 'up.railway.app', 'hf.space', 'streamlit.app', 'ngrok.io', 'ngrok.app',
-    'ngrok-free.app', 'loca.lt', 'myshopify.com', 'wordpress.com', 'tumblr.com', 'substack.com',
-    'webflow.io', 'neocities.org', '000webhostapp.com', 'sharepoint.com', 'ddns.net',
-    'duckdns.org', 'no-ip.org', 'dyndns.org',
-  ]);
+  // The public suffixes of lib/suffixes.js, which must be loaded first: "co.uk", "*.ck" (every
+  // name under ck) and "!www.ck" (except that one). The same rules as urlmatch/suffixes.txt.
+  const SUFFIXES = new Set(root.SolCrypt.suffixes.trim().split(/\s+/));
 
   // Groups of registrable domains that share one account: the same groups as
   // urlmatch/equivalent.txt (cmd/extpack's test keeps them equal). A login saved under one is
@@ -69,7 +43,8 @@
     let s = u.trim();
     if (!s) return null;
     if (!s.includes('://')) s = 'https://' + s;
-    const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(s)[1].toLowerCase();
+    const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//.exec(s)?.[1].toLowerCase();
+    if (!scheme) return null;
     if (scheme === 'androidapp') {
       const pkg = s.slice('androidapp://'.length).replace(/\/+$/, '');
       return pkg ? { scheme, host: pkg.toLowerCase(), port: '', special: true } : null;
@@ -91,16 +66,20 @@
     return host.includes(':') || IPV4.test(host) || host === 'localhost' || host.endsWith('.localhost') || !host.includes('.');
   }
 
-  /** The registrable domain (eTLD+1) of host, by the embedded suffix list; the host itself for literal hosts. */
+  /** The registrable domain (eTLD+1) of host, by the Public Suffix List; the host itself for literal hosts and suffixes. */
   function registrableDomain(host) {
     host = String(host).toLowerCase().replace(/\.$/, '');
     if (literal(host)) return host;
-    const labels = host.split('.');
-    // The longest known suffix wins (s3.amazonaws.com over amazonaws.com).
-    for (let i = 0; i < labels.length - 1; i++) {
-      if (MULTI.has(labels.slice(i + 1).join('.'))) return labels.slice(i).join('.');
+    // tail is host without its first labels, before the same with one label more. The longest
+    // known suffix wins (s3.amazonaws.com over amazonaws.com).
+    for (let before = host, tail = host; ;) {
+      const dot = tail.indexOf('.');
+      if (dot < 0) return before; // one label left: always a suffix
+      if (SUFFIXES.has('!' + tail)) return tail;
+      if (SUFFIXES.has(tail) || SUFFIXES.has('*' + tail.slice(dot))) return before; // host itself when it is a suffix
+      before = tail;
+      tail = tail.slice(dot + 1);
     }
-    return labels.slice(-2).join('.');
   }
 
   /** The key two URLs must share to match: registrable domain, or host:port for IPs/localhost. */

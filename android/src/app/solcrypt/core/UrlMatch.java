@@ -7,7 +7,7 @@ import java.util.Set;
 
 /**
  * URL matching of DESIGN.md "URL matching": two URLs match when their registrable domains
- * (eTLD+1 with a short embedded list of multi-part public suffixes, else the last two labels) are
+ * (eTLD+1 by the Public Suffix List, else the last two labels) are
  * equal; IP addresses, localhost and single-label hosts need the same host and port; Android apps
  * are {@code androidapp://<package>} and match exactly. Domain matching is for http and https only:
  * any other scheme needs the same scheme, host and port. A few groups of registrable domains are one
@@ -21,11 +21,12 @@ public final class UrlMatch {
     private UrlMatch() {}
 
     /**
-     * The built-in copy of urlmatch/suffixes.txt (android/test.sh checks they are equal), used
-     * until {@link #loadSuffixes} replaces it with the copy packed as res/raw/suffixes.txt.
+     * The most common rules of urlmatch/suffixes.txt (android/test.sh checks they are all in it),
+     * used until {@link #loadSuffixes} replaces them with the whole list, packed as
+     * res/raw/suffixes.txt.
      */
     public static final java.util.List<String> BUILTIN = java.util.Collections.unmodifiableList(Arrays.asList(
-            "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk", "ltd.uk", "plc.uk", "sch.uk", "nhs.uk",
+            "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk", "ltd.uk", "plc.uk", "*.sch.uk", "nhs.uk",
             "police.uk", "com.au", "net.au", "org.au", "edu.au", "gov.au", "asn.au", "id.au", "co.nz", "org.nz",
             "net.nz", "govt.nz", "ac.nz", "co.jp", "ne.jp", "or.jp", "ac.jp", "go.jp", "ad.jp", "ed.jp", "gr.jp",
             "lg.jp", "co.kr", "or.kr", "ne.kr", "go.kr", "ac.kr", "co.in", "net.in", "org.in", "firm.in", "gen.in",
@@ -37,7 +38,7 @@ public final class UrlMatch {
             "co.id", "or.id", "ac.id", "go.id", "com.ph", "org.ph", "com.vn", "net.vn", "com.pk", "org.pk", "com.ng",
             "org.ng", "com.eg", "com.sa", "co.th", "in.th", "ac.th", "go.th", "com.co", "com.pe", "com.ve", "co.at",
             "or.at", "com.pl", "net.pl", "org.pl", "com.ru", "com.es", "org.es", "com.gr", "com.cy", "com.mt", "co.ke",
-            "com.bd", "com.np", "com.lk", "github.io", "gitlab.io", "bitbucket.io", "codeberg.page", "readthedocs.io",
+            "com.bd", "*.np", "com.lk", "github.io", "gitlab.io", "bitbucket.io", "codeberg.page", "readthedocs.io",
             "gitbook.io", "herokuapp.com", "appspot.com", "blogspot.com", "pythonanywhere.com", "netlify.app",
             "vercel.app", "now.sh", "pages.dev", "workers.dev", "trycloudflare.com", "web.app", "firebaseapp.com",
             "azurewebsites.net", "azurestaticapps.net", "cloudapp.net", "cloudfront.net", "s3.amazonaws.com",
@@ -189,16 +190,15 @@ public final class UrlMatch {
         host = host.toLowerCase(Locale.ROOT);
         if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
         if (isIpOrLocal(host)) return host;
-        String[] l = host.split("\\.");
-        for (int i = 0; i < l.length - 1; i++) {
-            StringBuilder suf = new StringBuilder();
-            for (int k = i + 1; k < l.length; k++) suf.append(k > i + 1 ? "." : "").append(l[k]);
-            if (SUFFIXES.contains(suf.toString())) {
-                return l[i] + "." + suf;
-            }
+        // tail is host without its first labels, before the same with one label more.
+        for (String before = host, tail = host; ; ) {
+            int dot = tail.indexOf('.');
+            if (dot < 0) return before; // one label left: always a suffix
+            if (SUFFIXES.contains("!" + tail)) return tail;
+            if (SUFFIXES.contains(tail) || SUFFIXES.contains("*" + tail.substring(dot))) return before; // host itself when it is a suffix
+            before = tail;
+            tail = tail.substring(dot + 1);
         }
-        if (l.length <= 2) return host;
-        return l[l.length - 2] + "." + l[l.length - 1];
     }
 
     private static boolean web(String scheme) { return scheme.equals("http") || scheme.equals("https"); }
@@ -225,6 +225,23 @@ public final class UrlMatch {
         String ra = registrable(a.host), rb = registrable(b.host);
         if (ra.equals(rb)) return 1;
         return equivalent(ra, rb) ? 2 : -1;
+    }
+
+    /**
+     * Whether page is a plain http page that urls match best through an https URL: a login saved for
+     * a secure site, offered where anyone on the network can read what is typed (Go's Insecure).
+     */
+    public static boolean insecure(java.util.List<String> urls, String page) {
+        Url p = parse(page);
+        if (p == null || !p.scheme.equals("http")) return false;
+        int secure = 9, plain = 9; // the best ranks seen: lower is better
+        for (String u : urls) {
+            int r = rank(u, page);
+            if (r < 0) continue;
+            if (parse(u).scheme.equals("https")) secure = Math.min(secure, r);
+            else plain = Math.min(plain, r);
+        }
+        return secure < plain;
     }
 
     /** Reports whether the two URLs match. */

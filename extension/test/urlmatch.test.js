@@ -54,6 +54,31 @@ test('urlmatch: matching and rank', () => {
   assert.equal(U.rank('http://nas:5000', 'http://nas:5001/'), 0);
 });
 
+test('urlmatch: the Public Suffix List', () => {
+  for (const [host, want] of [
+    ['foo.ck', 'foo.ck'],
+    ['a.foo.ck', 'a.foo.ck'],
+    ['b.a.foo.ck', 'a.foo.ck'],
+    ['www.ck', 'www.ck'],
+    ['x.www.ck', 'www.ck'],
+    ['city.kobe.jp', 'city.kobe.jp'],
+    ['x.city.kobe.jp', 'city.kobe.jp'],
+    ['a.b.kobe.jp', 'a.b.kobe.jp'],
+    ['c.a.b.kobe.jp', 'a.b.kobe.jp'],
+    ['alice.vercel.app', 'alice.vercel.app'],
+    ['x.alice.atlassian.net', 'atlassian.net'],
+    ['s3.amazonaws.com', 's3.amazonaws.com'],
+    ['a.example.xn--55qx5d.cn', 'example.xn--55qx5d.cn'],
+    ['a.example.unlisted', 'example.unlisted'],
+    ['a.wordpress.com', 'a.wordpress.com'],
+    ['a.b.eu-west-1.elasticbeanstalk.com', 'b.eu-west-1.elasticbeanstalk.com'],
+  ]) assert.equal(U.registrableDomain(host), want, host);
+});
+
+test('urlmatch: what is no URL', () => {
+  for (const bad of ['://x', '1a://x.com', 'a b://x.com', '?u=https://x.com', 'x.com/?u=https://y.com']) assert.equal(U.parse(bad), null, bad);
+});
+
 test('urlmatch: frame policy', () => {
   assert.ok(!U.sameSite('https://twitter.com/', 'https://x.com/'), 'equivalent domains are still different sites for frames');
   assert.ok(U.sameSite('https://login.example.com/frame', 'https://www.example.com/'));

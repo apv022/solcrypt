@@ -13,13 +13,35 @@ final class UrlMatchTest {
             }
             eq("bucket.s3.amazonaws.com", UrlMatch.registrable("bucket.s3.amazonaws.com"), "s3 is a suffix in the shared list");
         }});
-        test("url: the built-in suffix list equals ../urlmatch/suffixes.txt", new T.Case() { public void run() throws Exception {
-            java.util.List<String> want = new java.util.ArrayList<>();
+        test("url: the built-in suffixes are all in ../urlmatch/suffixes.txt", new T.Case() { public void run() throws Exception {
+            java.util.Set<String> all = new java.util.HashSet<>();
             for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get(root, "urlmatch", "suffixes.txt"), java.nio.charset.StandardCharsets.UTF_8)) {
                 if (line.trim().startsWith("#")) continue;
-                for (String w : line.trim().split("\\s+")) if (!w.isEmpty()) want.add(w);
+                for (String w : line.trim().split("\\s+")) if (!w.isEmpty()) all.add(w);
             }
-            eq(want.toString(), UrlMatch.BUILTIN.toString(), "UrlMatch.BUILTIN is a copy of urlmatch/suffixes.txt");
+            for (String s : UrlMatch.BUILTIN) check(all.contains(s), s + " is in urlmatch/suffixes.txt");
+        }});
+        test("url: the Public Suffix List", new T.Case() { public void run() {
+            String[][] reg = {{"foo.ck", "foo.ck"}, {"a.foo.ck", "a.foo.ck"}, {"b.a.foo.ck", "a.foo.ck"}, {"www.ck", "www.ck"},
+                    {"x.www.ck", "www.ck"}, {"city.kobe.jp", "city.kobe.jp"}, {"x.city.kobe.jp", "city.kobe.jp"}, {"a.b.kobe.jp", "a.b.kobe.jp"}, {"c.a.b.kobe.jp", "a.b.kobe.jp"},
+                    {"alice.vercel.app", "alice.vercel.app"}, {"x.alice.atlassian.net", "atlassian.net"}, {"s3.amazonaws.com", "s3.amazonaws.com"},
+                    {"a.example.xn--55qx5d.cn", "example.xn--55qx5d.cn"}, {"a.example.unlisted", "example.unlisted"},
+                    {"a.wordpress.com", "a.wordpress.com"}, {"a.b.eu-west-1.elasticbeanstalk.com", "b.eu-west-1.elasticbeanstalk.com"}};
+            for (String[] c : reg) eq(c[1], UrlMatch.registrable(c[0]), "registrable " + c[0]);
+        }});
+        test("url: an https login on a plain http page", new T.Case() { public void run() {
+            Object[][] cases = {{"http://bank.com/login", true, "https://bank.com"}, {"http://www.bank.com/", true, "bank.com"},
+                    {"http://login.bank.com/", true, "https://bank.com"}, {"https://bank.com/login", false, "https://bank.com"},
+                    {"http://bank.com/login", false, "http://bank.com"}, {"http://bank.com/", false, "https://bank.com", "http://bank.com"},
+                    {"http://bank.com/", false, "https://other.com"}, {"http://localhost:8080/", true, "https://localhost:8080"},
+                    {"http://bank.com/", false}, {"ftp://bank.com", false, "https://bank.com"}, {"http://twitter.com/", true, "https://x.com"},
+                    {"http://x.com/", true, "https://x.com", "http://twitter.com"}, {"http://bank.com/", true, "https://bank.com", "http://old.bank.com"},
+                    {"http://bank.com/", false, "https://login.bank.com", "http://bank.com"}, {"androidapp://com.bank", false, "https://bank.com"}};
+            for (Object[] c : cases) {
+                java.util.List<String> urls = new java.util.ArrayList<>();
+                for (int i = 2; i < c.length; i++) urls.add((String) c[i]);
+                eq(c[1], UrlMatch.insecure(urls, (String) c[0]), "insecure " + urls + " on " + c[0]);
+            }
         }});
         test("url: the built-in equivalent groups equal ../urlmatch/equivalent.txt", new T.Case() { public void run() throws Exception {
             java.util.List<String> want = new java.util.ArrayList<>();
@@ -79,11 +101,11 @@ final class UrlMatchTest {
             }
         }});
         test("autofill target: web domain only from known browsers", new T.Case() { public void run() {
-            eq("https://github.com", app.solcrypt.core.AutofillTarget.url("com.android.chrome", "GitHub.com", null), "browser");
-            eq("http://intranet.local", app.solcrypt.core.AutofillTarget.url("org.mozilla.firefox", "intranet.local", "http"), "scheme");
-            eq("androidapp://com.evil.app", app.solcrypt.core.AutofillTarget.url("com.evil.app", "github.com", "https"), "untrusted app claims a domain");
-            eq("androidapp://com.example", app.solcrypt.core.AutofillTarget.url("com.example", null, null), "app");
-            check(app.solcrypt.core.AutofillTarget.url("", "x.com", null) == null, "no package");
+            eq("https://github.com", app.solcrypt.core.AutofillTarget.url("com.android.chrome", true, "GitHub.com", null), "browser");
+            eq("http://intranet.local", app.solcrypt.core.AutofillTarget.url("org.mozilla.firefox", true, "intranet.local", "http"), "scheme");
+            eq("androidapp://com.evil.app", app.solcrypt.core.AutofillTarget.url("com.evil.app", false, "github.com", "https"), "untrusted app claims a domain");
+            eq("androidapp://com.example", app.solcrypt.core.AutofillTarget.url("com.example", false, null, null), "app");
+            check(app.solcrypt.core.AutofillTarget.url("", false, "x.com", null) == null, "no package");
         }});
         test("url: registrable domains", new T.Case() { public void run() {
             eq("example.com", UrlMatch.registrable("a.b.example.com"), "two labels");

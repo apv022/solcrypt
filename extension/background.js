@@ -13,6 +13,7 @@
 //     the warning (allow_insecure), in the page's own SolCrypt panel or in the popup;
 //   - nothing calls the vault on its own (no badge counts on navigation): every vault call is
 //     something the person did, so SolCrypt's auto-lock keeps working.
+import './lib/suffixes.js';
 import './lib/urlmatch.js';
 import './lib/messages.js';
 import './lib/native.js';

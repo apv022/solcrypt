@@ -43,6 +43,23 @@ public final class AutofillPick {
         return OTHER;
     }
 
+    /**
+     * Whether filling it for url would send a login kept for https sites over plain http: the
+     * picker asks before it does. A login saved for this http page, or for no site, is as it was.
+     */
+    public static boolean unsafe(Item it, String url) {
+        UrlMatch.Url p = UrlMatch.parse(url);
+        if (p == null || !p.scheme.equals("http")) return false;
+        if (UrlMatch.insecure(it.urls(), url)) return true;
+        boolean https = false;
+        for (String u : it.urls()) {
+            if (UrlMatch.matches(u, url)) return false;
+            UrlMatch.Url s = UrlMatch.parse(u);
+            https |= s != null && s.scheme.equals("https");
+        }
+        return https;
+    }
+
     /** Whether a score puts a login among the suggestions shown before "Show all logins". */
     public static boolean suggested(int score) { return score < OTHER; }
 

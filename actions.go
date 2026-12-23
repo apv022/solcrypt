@@ -20,8 +20,10 @@ import (
 )
 
 // Every action: Sol-Self only, then drain the feeds (fresh), then (vault actions, setup, unlock,
-// change_password) record activity for auto-lock. Every write honours Sol-Dry-Run: it validates exactly as the real call would, then
-// describes the change without making it, and never echoes a secret in the description.
+// change_password) record activity for auto-lock. Every write honours Sol-Dry-Run: it validates
+// exactly as the real call would, then describes the change without making it, and never echoes a
+// secret in the description. So does a read that answers with a secret (get, totp, fill, export):
+// its dry run says only what it would give.
 
 func bad(format string, a ...any) error { return sol.Errorf("bad_request", fmt.Sprintf(format, a...)) }
 
@@ -438,6 +440,9 @@ func (a *App) actGet(_ context.Context, c sol.Call, st *vault.State) (any, error
 	if err != nil {
 		return nil, err
 	}
+	if c.DryRun {
+		return dry(map[string]any{"get": in.ID}), nil
+	}
 	return it.Output(), nil
 }
 
@@ -462,7 +467,14 @@ func (a *App) actTOTP(_ context.Context, c sol.Call, st *vault.State) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	return a.totpOf(it)
+	code, err := a.totpOf(it)
+	if err != nil {
+		return nil, err
+	}
+	if c.DryRun {
+		return dry(map[string]any{"totp": in.ID}), nil
+	}
+	return code, nil
 }
 
 // matches returns the live logins matching url, best first.
@@ -535,6 +547,9 @@ func (a *App) actFill(_ context.Context, c sol.Call, st *vault.State) (any, erro
 	// what is typed there. Only an explicit allow_insecure (the person confirmed) fills it.
 	if !in.AllowInsecure && urlmatch.Insecure(it.URLs, in.URL) {
 		return nil, sol.Errorf("forbidden", "insecure page")
+	}
+	if c.DryRun {
+		return dry(map[string]any{"fill": in.ID}), nil
 	}
 	out := map[string]any{"user": it.User, "pass": it.Pass}
 	if it.TOTP != "" {
@@ -645,6 +660,9 @@ func (a *App) actExport(_ context.Context, c sol.Call, st *vault.State) (any, er
 	}
 	if err != nil {
 		return nil, inputErr(err)
+	}
+	if c.DryRun {
+		return dry(map[string]any{"export": in.Format, "items": len(items)}), nil
 	}
 	return map[string]any{"data": string(data), "filename": port.Filename(in.Format, now)}, nil
 }
@@ -823,8 +841,12 @@ func (a *App) actSaveLogin(ctx context.Context, c sol.Call, st *vault.State) (an
 		return nil, bad("pass is empty")
 	}
 	for _, it := range matches(st, in.URL) {
-		if it.User != in.User {
+		// A plain http page must not change, or tell apart, the password of a login saved for https.
+		if it.User != in.User || urlmatch.Insecure(it.URLs, in.URL) {
 			continue
+		}
+		if c.DryRun { // the same answer whether the password is the saved one or not
+			return dry(map[string]any{"update": it.ID, "fields": []string{"pass"}}), nil
 		}
 		if it.Pass == in.Pass {
 			return map[string]any{"id": it.ID, "created": false}, nil
@@ -832,9 +854,6 @@ func (a *App) actSaveLogin(ctx context.Context, c sol.Call, st *vault.State) (an
 		ops, err := st.Update(it.ID, map[string]json.RawMessage{"pass": mustJSON(in.Pass)}, a.nowMs())
 		if err != nil {
 			return nil, inputErr(err)
-		}
-		if c.DryRun {
-			return dry(map[string]any{"update": it.ID, "fields": []string{"pass"}}), nil
 		}
 		if err := a.appendOps(ctx, ops); err != nil {
 			return nil, err
@@ -912,6 +931,7 @@ func (a *App) actImport(ctx context.Context, c sol.Call, st *vault.State) (any, 
 		}
 	}
 	var ops []crdt.MapOp
+	used := map[string]bool{} // ids taken by items of this file
 	imported, skipped := 0, res.Skipped
 	now := a.nowMs()
 	for _, it := range res.Items {
@@ -925,6 +945,9 @@ func (a *App) actImport(ctx context.Context, c sol.Call, st *vault.State) (any, 
 				skipped++
 				continue
 			}
+			if used[it.ID] {
+				it.ID = vault.NewID() // another item of this file has it: keep both
+			}
 		} else {
 			it.ID = vault.NewID()
 		}
@@ -933,7 +956,7 @@ func (a *App) actImport(ctx context.Context, c sol.Call, st *vault.State) (any, 
 			skipped++
 			continue
 		}
-		seen[k] = true
+		seen[k], used[it.ID] = true, true
 		ops = append(ops, iops...)
 		imported++
 	}
