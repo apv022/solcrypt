@@ -286,3 +286,4 @@ Reject actual web launches. Test with the pinned Amethyst APK and a separate
 client on the disposable Android runner. Repeat on GrapheneOS in one profile.
 New Nostr identity routes to the existing signer flow on both platforms.
 Existing backup pickers remain user-directed. No stored passphrase or folder access.
+- Isolate emulator resources on a fresh runner and capture boot failures before the device test.

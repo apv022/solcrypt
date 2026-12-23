@@ -7,10 +7,12 @@ sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 image='system-images;android-35;google_apis;x86_64'
 "$sdkmanager" emulator platform-tools "$image" >/dev/null
 echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n disposable -k "$image"
+df -h /tmp
+echo 'disk.dataPartition.size=2048M' >> "$HOME/.android/avd/disposable.avd/config.ini"
 sudo chown "$(id -u)" /dev/kvm
-emulator -avd disposable -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 >"$RUNNER_TEMP/emulator.log" 2>&1 &
+"$ANDROID_HOME/emulator/emulator" -avd disposable -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 4096 >"$RUNNER_TEMP/emulator.log" 2>&1 &
 pid=$!
-trap 'kill "$pid" || true' EXIT
+trap 'tail -25 "$RUNNER_TEMP/emulator.log"; kill "$pid" 2>/dev/null || true' EXIT
 curl -fsSL --retry 3 https://github.com/vitorpamplona/amethyst/releases/download/v1.22.2/amethyst-fdroid-x86_64-v1.22.2.apk -o amethyst.apk
 echo '6feaaad505524b061a87af1154625b1fe3e9ac9f02b9e397b249df5b753d225b  amethyst.apk' | sha256sum -c -
 mkdir classes
@@ -19,7 +21,8 @@ aapt2 link -I "$TC/android.jar" --manifest AndroidManifest.xml --min-sdk-version
 d8 --lib "$TC/android.jar" --min-api 26 classes/*/*/*.class
 zip -q unsigned.apk classes.dex
 apksigner sign --ks "$TC/debug.keystore" --ks-pass pass:android --out client.apk unsigned.apk
-timeout 180 adb wait-for-device
+kill -0 "$pid"
+timeout 150 adb wait-for-device
 timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
 adb shell input keyevent 82
 adb shell svc wifi disable
