@@ -1,6 +1,6 @@
 # TASKS.md
 
-## Security pass (2026-12-23, branch `security-fixes`)
+## Security pass (2026-12-23, shipped in v0.3.6)
 
 Written so that anyone can carry on from here. The rules themselves are in design/DESIGN.md
 (URL matching, Browser extension, Android), extension/README.md and android/README.md.
