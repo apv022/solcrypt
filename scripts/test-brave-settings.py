@@ -50,6 +50,7 @@ def setup(browser, version, deny=False, legacy=False):
         if not ui.locator('[data-s=desktop]').count():
             ui.locator('[data-view="settings"]').first.click()
     if version!='0.3.12':
+        if version!='0.3.13': assert ui.is_visible('[data-s=copy-options]') and ui.inner_text('#options-address')==extension
         if deny:
             ui.set_viewport_size(dict(width=740,height=630))
             assert not ui.is_checked('#desktop-auto')
@@ -184,13 +185,46 @@ with sync_playwright() as pw:
     registration=profile/'NativeMessagingHosts/app.solcrypt.native.json'
     original=registration.read_bytes().replace(str(home/'.config/solcrypt/solcrypt-native').encode(),str(old_host).encode())
     registration.write_bytes(original)
-    upgrade(home.parent/'after-base')
+    upgrade(home.parent/'signed313/solcrypt-app')
     setup(b,'0.3.13',legacy=True)
     assert registration.read_bytes()==original
     manager.bring_to_front()
     manager.locator('extensions-item').filter(has_text='SolCrypt').locator('#dev-reload-button').click()
     manager.wait_for_timeout(1500)
     verify(b,'0.3.13')
+    # In the published build reload can leave the user looking at the
+    # previous Settings tab. Exercise it in a separate disposable profile.
+    before=launch(home/'old-handoff')
+    load(before.new_page(),managed)
+    def settings_tab(browser):
+        page=browser.new_page()
+        page.goto(app)
+        page.locator('[data-view="settings"]').first.click()
+        page.locator('[data-s=desktop]').scroll_into_view_if_needed()
+        return page
+    prior=settings_tab(before)
+    prior_url=prior.url
+    oldopts=before.new_page()
+    oldopts.goto(extension)
+    oldopts.click('#test')
+    oldopts.locator('#dot.ok').wait_for()
+    assert oldopts.inner_text('#f-host')=='solcrypt-native dev'
+    reload_click(oldopts,'#channel')
+    prior.wait_for_timeout(1800)
+    assert prior.url==prior_url
+    print('Signed 0.3.13 after helper switch: Options closed',oldopts.is_closed(),'previous Settings focused',prior.evaluate('document.hasFocus()'),flush=True)
+    oldcheck=before.new_page()
+    oldcheck.goto(extension)
+    oldcheck.click('#test')
+    oldcheck.locator('#signer-capability').filter(has_text='accepts Nostr').wait_for()
+    before.close()
+    assert registration.read_bytes()==original
+    upgrade(home.parent/'after-base')
+    assert json.loads((managed/'manifest.json').read_text())['version']=='0.3.15'
+    manager.bring_to_front()
+    manager.locator('extensions-item').filter(has_text='SolCrypt').locator('#dev-reload-button').click()
+    manager.wait_for_timeout(1800)
+    verify(b,'0.3.15')
     print('PASS Brave Settings update and browser reload',flush=True)
     from nip07_fixture import prompts, public_actions
     fixture=b.new_page()
@@ -198,6 +232,9 @@ with sync_playwright() as pw:
     fixture.goto('https://signer.example.org/login')
     fixture.bring_to_front()
     assert fixture.evaluate('nostr.getPublicKey().then(()=>false,()=>true)')
+    prior=settings_tab(b)
+    prior_url=prior.url
+    assert prior.inner_text('#options-address')==extension
     opts=b.new_page()
     opts.goto(extension)
     opts.click('#test')
@@ -206,15 +243,20 @@ with sync_playwright() as pw:
     assert opts.inner_text('#f-host')=='solcrypt-native dev'  # digest-pinned 0.3.6 shipped this version label
     opts.locator('#last-request').filter(has_text='helper refused').wait_for()
     print('PASS connected legacy helper reproduced missing approval',flush=True)
-    reload_click(opts,'#channel')
-    manager.wait_for_timeout(2000)
-    verify(b,'0.3.13')
-    connected=b.new_page()
-    connected.goto(extension)
-    connected.click('#test')
+    assert 'original registration' in opts.inner_text('#channel-status')
+    with b.expect_page() as returned:
+        reload_click(opts,'#channel')
+    connected=returned.value
+    connected.wait_for_url(extension)
+    connected.locator('#channel-status').filter(has_text='Signed helper active').wait_for()
+    assert connected.is_hidden('#channel')
+    assert connected.evaluate('document.hasFocus()')
+    assert prior.url==prior_url and not prior.evaluate('document.hasFocus()')
+    print('PASS signed helper returned to focused verified Options',flush=True)
     connected.locator('#signer-capability').filter(has_text='accepts Nostr').wait_for()
-    assert connected.inner_text('#f-host')=='solcrypt-native 0.3.13'
+    assert connected.inner_text('#f-host')=='solcrypt-native 0.3.15'
     connected.close()
+    verify(b,'0.3.15')
     assert registration.read_bytes()==original
     fixture.reload()
     original_note=prompts(b,fixture,password)

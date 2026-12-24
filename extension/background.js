@@ -512,7 +512,7 @@ async function onExt(m) {
       const host = await (await native).call('ping');
       let st = null, err = null;
       try { st = await call('solcrypt.status'); } catch (e) { err = errorOf(e); }
-      return { host, status: st, error: err };
+      return { host, status: st, error: err, signedChannel:(await selected) === 'app.solcrypt.channel' };
     }
   }
   throw new SolCryptError('bad_request', 'unknown message');
@@ -537,7 +537,21 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 
 // ---- menus, keys, toolbar -------------------------------------------------------------------
 
+// Unpacked reload destroys Options. Return only after a recent, explicit
+// helper switch. Never take a destination or a host name from storage.
+async function returnToOptions() {
+  if (!chrome.storage.local || EXT_ORIGIN !== 'chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/') return;
+  const { helperReturnAt } = await chrome.storage.local.get('helperReturnAt');
+  if (!Number.isSafeInteger(helperReturnAt)) return;
+  await chrome.storage.local.remove('helperReturnAt');
+  const age = Date.now() - helperReturnAt;
+  if (age >= 0 && age < 30000 && await selected === 'app.solcrypt.channel') {
+    await chrome.runtime.openOptionsPage();
+  }
+}
+
 chrome.runtime.onInstalled.addListener(() => {
+  returnToOptions().catch(() => {});
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: 'raypass-fill', title: 'Fill with SolCrypt', contexts: ['editable'],

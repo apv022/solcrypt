@@ -69,7 +69,11 @@ if [[ -n "${UPDATE_CHROME:-}" ]]; then
     curl -fsSL --retry 3 https://github.com/apv022/solcrypt/releases/download/v0.3.12/solcrypt-app-linux-amd64.tar.gz -o "$T/base.tar.gz"
     echo "4c7fb16da3b43420ab841ca75fb314c8634be29915602088487f526ae3c665cf  $T/base.tar.gz" | sha256sum -c -
     tar -xzf "$T/base.tar.gz" -C "$T" solcrypt-app/solcrypt solcrypt-app/app.json solcrypt-app/icon.svg
-    (cd "$T/next" && sed -i 's/"version": "0.3.1"/"version": "0.3.13"/' app.json extension/manifest.json && make -s package >/dev/null)
+    mkdir "$T/signed313"
+    curl -fsSL --retry 3 https://github.com/apv022/solcrypt/releases/download/v0.3.13/solcrypt-app-linux-amd64.tar.gz -o "$T/signed313.tar.gz"
+    echo "db8d40118d788c4efdb8b5855c1f5124f422684987a9801d8a1a74722b94d876  $T/signed313.tar.gz" | sha256sum -c -
+    tar -xzf "$T/signed313.tar.gz" -C "$T/signed313" solcrypt-app/solcrypt solcrypt-app/app.json solcrypt-app/icon.svg
+    (cd "$T/next" && sed -i 's/"version": "0.3.1"/"version": "0.3.15"/' app.json extension/manifest.json && make -s package >/dev/null)
     channel_app "$T/next/build/solcrypt-app" "$T/after-base"
 fi
 

@@ -360,6 +360,7 @@ test('settings: browser setup only downloads checked bytes and never registers a
     assert.ok(guide.textContent.includes('No terminal or ZIP required'));
     assert.ok(guide.textContent.includes('Reload to activate'));
     assert.ok(!guide.querySelector('details details').open);
+    assert.ok(a.$('#extension-options').hidden);
     assert.ok(!a.$('#desktop-auto').checked);
     assert.ok(a.$('#desktop-auto').disabled);
     assert.ok(!guide.textContent.includes('browser-setup '));

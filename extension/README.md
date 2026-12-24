@@ -196,3 +196,12 @@ The Nostr section shows the latest public-key and overall outcomes across tabs f
 minutes, including a locked vault, no matching identity, blocked site,
 loss of focus or expiry. If the answer was returned but the site timed
 out, start a new login. SolCrypt never reuses a previous approval.
+
+For the Linux Brave or Chromium managed extension, paste the Options address
+from local Settings in a new tab, or right-click the SolCrypt toolbar icon
+and choose Options. **Open SolCrypt** goes back to the vault. Use **Test
+connection** here. If the original registration refuses Nostr, choose
+**Connect signed helper** under **Nostr sign-in**. The extension checks the
+managed receipt and matching host, reloads and attempts to return to Options.
+If the tab stays closed, reopen it. Check for **Signed helper active**, then
+reload the requesting site. The original registration remains intact.

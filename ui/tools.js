@@ -176,6 +176,12 @@ function drawSettings(focus) {
           <small>Choose once for the shared folder. To turn off refresh, clear the box and confirm setup again. Reload the extension or restart Brave or Chromium to activate new files.</small>
           <button type="button" class="primary large" data-s="desktop">Install or update extension</button>
           <small id="desktop-status" role="status"></small>
+          <div id="extension-options" hidden>
+            <p><b>Already loaded the managed extension?</b> Right-click the SolCrypt toolbar icon and choose Options, or paste this address in a new browser tab.</p>
+            <code id="options-address">chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/options/options.html</code>
+            <button type="button" data-s="copy-options">Copy Extension options address</button>
+            <p>Choose <b>Test connection</b> there. If the old helper refuses Nostr, click <b>Connect signed helper</b> in Extension options. The switch is available only inside the extension.</p>
+          </div>
           <div id="desktop-result" hidden>
             <p>Open <code id="desktop-page"></code> and enable Developer mode if your browser allows it.</p>
             <p><b>First setup or moving an existing copy</b> · Keep it installed. Choose Load unpacked and select this folder. In Home, press Ctrl+H to show hidden folders. Open .solcrypt-extension, select current and click Open.</p>
@@ -413,6 +419,7 @@ function updateBrowserGuide() {
     browser === 'chrome' ? 'Use your approved Chrome distribution.' : 'Use this installed SolCrypt version. Your browser settings stay in your profile.';
   const box = $('desktop-auto'), output = $('desktop-status');
   box.disabled = !localDesktop() || browser === 'chrome';
+  $('extension-options').hidden = box.disabled;
   if (!box.disabled) {
     const alive = session.guard(), initial = output.textContent;
     let changed = false;
@@ -503,6 +510,9 @@ function wireSettings(root) {
     const s = e.target.closest('[data-s]');
     if (!s) return;
     if (s.dataset.s === 'desktop' && e.isTrusted && document.hasFocus() && navigator.userActivation?.isActive) desktopSetup(s);
+    if (s.dataset.s === 'copy-options' && e.isTrusted && localDesktop() && !$('extension-options').hidden) {
+      copy('chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/options/options.html', 'Extension options address', {secret:false});
+    }
     if (s.dataset.s === 'copy-folder') copy($('desktop-path').textContent, 'Folder path', {secret:false});
     if (s.dataset.s === 'extension' || s.dataset.s === 'helper') downloadExtension(s);
     if (s.dataset.s === 'lock') lockNow();
