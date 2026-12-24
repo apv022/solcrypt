@@ -147,6 +147,12 @@ async function refresh() {
       state.rows = (rows || []).filter((r) => !r.trashed).sort(byName);
       state.trash = (trash || []).sort((a, b) => (b.trashed || 0) - (a.trashed || 0));
       state.loaded = true;
+      // Settings can open before the first list response. Keep the counters
+      // current without replacing an in-progress form or desktop approval.
+      if (state.view.kind === 'settings' && $('settings-items') && $('settings-trash')) {
+        $('settings-items').textContent = String(state.rows.length);
+        $('settings-trash').textContent = String(state.trash.length);
+      }
       const row = state.rows.find((r) => r.id === state.sel) || state.trash.find((r) => r.id === state.sel);
       if (state.sel && !row && !state.edit) { state.sel = null; state.item = null; setHash(false); if (phoneQ.matches && $app.dataset.screen === 'detail') setScreen('list'); }
       draw();

@@ -249,8 +249,8 @@ function drawSettings(focus) {
       </div>
       <h3 class="group-title">Vault</h3>
       <div class="group">
-        <div class="opt"><span class="opt-text">Items</span><span class="row-value">${state.rows.length}</span></div>
-        <div class="opt"><span class="opt-text">In Trash</span><span class="row-value">${state.trash.length}</span></div>
+        <div class="opt"><span class="opt-text">Items</span><span id="settings-items" class="row-value">${state.loaded ? state.rows.length : "…"}</span></div>
+        <div class="opt"><span class="opt-text">In Trash</span><span id="settings-trash" class="row-value">${state.loaded ? state.trash.length : "…"}</span></div>
         <div class="opt"><span class="opt-text">Key derivation</span><span class="row-value">PBKDF2-SHA256, ${Number(st.kdf_iter || 600000).toLocaleString('en')} rounds</span></div>
         <div class="opt"><span class="opt-text">Encryption</span><span class="row-value">AES-256-GCM</span></div>
       </div>
