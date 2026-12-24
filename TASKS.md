@@ -333,3 +333,6 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Block untrusted overlays on supported Android windows and document the popup and file-specific authorization boundaries.
 - Keep the real Amethyst release offline. Confirm network failure, use a reserved avatar URL and check its exact profile review.
 - Validate denial payloads at the external client callback even if another activity takes foreground after system authentication.
+
+### Brave sign-in follow-up
+- Exercise Primal web login in the disposable Brave session with only static resources available.
