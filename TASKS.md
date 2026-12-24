@@ -322,3 +322,4 @@ The signed 0.3.10 channel contains the app, manifest and icon only. The standalo
 native host in the full archive is outside the app folder. Test this exact layout
 on both disposable daemons. Share the existing allowlisted host implementation
 with the installed signed app, retaining separate entry paths for vault and updater.
+- Exercise real Android enrollment on the disposable emulator using only a test PIN and virtual sensor.

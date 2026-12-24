@@ -31,6 +31,32 @@ def password():
 def approve():
     password()
     click('Approve once')
+def finger(number=1):
+    subprocess.run(['adb','emu','finger','touch',str(number)],check=True,stdout=subprocess.DEVNULL,timeout=5)
+    time.sleep(.4)
+    subprocess.run(['adb','emu','finger','remove'],check=True,stdout=subprocess.DEVNULL,timeout=5)
+    time.sleep(.5)
+
+def enroll(number):
+    shell('am','start','-W','-a','android.settings.FINGERPRINT_ENROLL')
+    for _ in range(18):
+        nodes=ui()
+        words=[label(n) for n in nodes if label(n) and n.get('password')!='true']
+        print('Enrollment screen', [x[:35] for x in words if not re.search(r'\d',x)][:5],flush=True)
+        if any(n.get('password')=='true' for n in nodes) or any('PIN' in x for x in words):
+            shell('input','text','438592')
+            shell('input','keyevent',66)
+        elif any(re.search(r'^Done$|Fingerprint added',x,re.I) for x in words):
+            shell('input','keyevent',3)
+            return
+        elif any(re.fullmatch(r'I agree|Next|More|Get started|Agree|Start',x,re.I) for x in words):
+            tap(next(n for n in nodes if re.fullmatch(r'I agree|Next|More|Get started|Agree|Start',label(n),re.I)))
+        else:
+            finger(number)
+        time.sleep(.5)
+    raise AssertionError('No fingerprint enrollment')
+assert 'success' in shell('locksettings','set-pin','438592').lower() or shell('locksettings','verify','--old','438592')
+enroll(1)
 shell('am','start','-W','-n','app.solcrypt/.MainActivity')
 find('Unlock')
 password()
