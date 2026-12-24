@@ -130,6 +130,30 @@ Settings screen, once the vault is unlocked.
   username; the password screen then lists the same login first. If you typed the username
   yourself, "Save to SolCrypt?" appears after the password screen with both.
 
+## Sign in to a website with your Nostr identity
+
+Not in a release yet. The website needs a "signer app" button that opens a `nostrconnect://` link. Freeman Market has one.
+
+1. On the website, tap it. SolCrypt opens and says who asks. Unlock, then **Sign in**.
+2. Allow notifications. That's how SolCrypt tells you the website is waiting.
+3. Go back and use the website. When it needs you, tap the notification, read, and tap **Approve** or **No**.
+
+A small "Listening for" notification stays while it's connected. **Stop for now** in it ends the listening. Opening SolCrypt starts it again. **Settings → connected websites** disconnects one for good.
+
+If nothing arrives: the website and SolCrypt must reach the same relay, SolCrypt must still be listening, and a request is gone after three minutes. Ask again on the website.
+
+The rules are in [design/DESIGN.md](../design/DESIGN.md) under Website sign-in. The code: `core/RemoteLink` (the link), `core/RemoteSession` (what may be answered), `core/Market` (requests in words), `core/Nip44`, `core/RelaySocket`, then `Remote` (connections, notifications), `RemoteService`, `RemoteActivity`.
+
+### Trying it without your real vault
+
+`TRIAL=1 android/build.sh` makes `build/solcrypt-trial.apk`: the same code as **SolCrypt Trial** (`app.solcrypt.trial`), with a made-up vault and identity, no autofill and no Sol. It installs beside the real app and can't see it. The password is on its first screen. It's signed with the debug key and must never be released.
+
+### Checking it
+
+- `android/test.sh`: the rules, with a made-up website.
+- `node scripts/freeman/market.mjs <freemanmarket> <chromium>`: Freeman's real page against the real rules, from sign-in to a finished order. Prints every question a person would get.
+- `scripts/nip46/run.sh`: the built app and Chrome on a throwaway Android, on GitHub only (`website-sign-in.yml`).
+
 ## Not done yet
 
 - Import and export (the Go app's `solcrypt.import` / `solcrypt.export`) are not on the phone;

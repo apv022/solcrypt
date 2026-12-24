@@ -58,7 +58,11 @@ public final class Bridge {
                         t.setDaemon(true);
                         t.start();
                     }
-                    send(s.hello(now()));
+                    Thread greet = new Thread(new Runnable() { public void run() { // until the page has spoken, like Remote does
+                        try { for (String m; (m = s.hello(now())) != null; Thread.sleep(2000)) send(m); } catch (Exception e) { /* over */ }
+                    } });
+                    greet.setDaemon(true);
+                    greet.start();
                     out("paired", s.title(), "relays", s.relays);
                     break;
                 case "yes": send(s.approve(asks.get(Integer.parseInt(w[1])), vault, now())); show(); break;

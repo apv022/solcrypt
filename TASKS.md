@@ -1,5 +1,26 @@
 # TASKS.md
 
+## Website sign-in (2026-12-24, branch `feature/website-sign-in`, NOT released)
+
+For APV: "send an agent to add it to SolCrypt", so that Freeman Market can be used with the Nostr
+identity in SolCrypt. How it works and which rules it changes: design/DESIGN.md, Website sign-in. How to use
+and check it: android/README.md. It's on a branch although AGENTS.md says default branch only, because a push to
+the default branch releases to everyone. **APV hasn't said yes to a release.** To release, merge into the default branch.
+
+- [x] Pairing from a `nostrconnect://` link, and listings, counter codes, orders and uploads shown in words.
+- [x] Freeman's real page against the real rules: 3 approvals for a counter sale, 9 for an online order.
+- [ ] On a throwaway Android with Chrome (`website-sign-in.yml`).
+- [ ] APV tries SolCrypt Trial on the Pixel (GrapheneOS, Vanadium): does the link open it, does the notification
+  come while Vanadium is in front, is Vanadium signed in on the way back, with one tap and with a fingerprint.
+- [ ] APV decides on the release.
+- [ ] Fewer taps, only if APV asks: today everything is asked every time. The mildest step would be to let the
+  "Confirm the payment came" and "Mark as sold / one less in stock" that follow a sale go with the approval of
+  that sale's code. Not built.
+- [ ] Desktop: the bunker link still signs only profiles and notes, for ten minutes, with a password each time.
+  Listings there need `Market.java`'s checks written in Go and a review page for them, so it wasn't a small step.
+  Meanwhile a computer can show Freeman's QR code to a phone with SolCrypt.
+
+
 ## Security pass (2026-12-23, shipped in v0.3.6)
 
 Written so that anyone can carry on from here. The rules themselves are in design/DESIGN.md

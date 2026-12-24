@@ -473,7 +473,7 @@ or unblocking action in this build. Revoke again on an independently restored va
   use a hex public key, unsigned Event with id and empty sig, and verify the returned event.
   Android uses package plus SHA-256 of the single PackageManager certificate. Test package
   visibility, signer history and URI handling on physical phones before release.
-- NIP-46 uses one transport key and one paired client for up to ten minutes. The owner
+- NIP-46 on the desktop uses one transport key and one paired client for up to ten minutes. The owner
   explicitly starts the connection to wss://relay.nip46.com. This reveals network metadata
   to the relay. Give the private link only to the intended app. Never post it. Check the
   client key in Review before accepting connect. This grants get_public_key only.
@@ -486,7 +486,8 @@ or unblocking action in this build. Revoke again on an independently restored va
   Approval release and revocation are serialized locally. A reply already passed to a
   transport cannot be recalled. No claim of instant revocation across disconnected devices.
 - Allow public profiles and notes (0 and 1). Interactive browser and Android signers also review reactions (7), event comments (1111) and replaceable articles (30023). Limit nonempty content up to 4096 UTF-8 bytes, 32 tags,
-  8 nonempty strings per tag and bounded clock skew. No message crypto API, delegated
+  8 nonempty strings per tag and bounded clock skew. No message crypto API (since then: order
+  messages, on Android only, see Website sign-in), delegated
   signing, external identity claims, zap or wallet methods, relay authentication or secret export.
   Test fresh clients with dummy identities. Do not deploy to a live vault.
 
@@ -516,6 +517,75 @@ testdata/bip340.csv contains the first seven fields of all 19 bitcoin/bips
 bip-0340/test-vectors.csv cases at 200f9b26fe0a2f235a2af8b30c4be9f12f6bc9cb
 (CC0-1.0 option). Java runs all cases. Go repeats all four signing fixtures with
 32-byte messages. Fixed auxiliary randomness is only used in tests.
+
+## Website sign-in on Android (NIP-46, `nostrconnect://`)
+
+Built December 24, 2026 on `feature/website-sign-in`, not released. APV wanted SolCrypt to work where a
+website offers "sign in with your signer app": first of all Freeman Market (`apv022/freemanmarket`), on a
+Pixel in Vanadium. A browser can't use NIP-55, which is for apps and stays closed to browsers. The
+website instead opens a `nostrconnect://` link and then talks to the signer through relays (NIP-46).
+
+**Pairing.** `RemoteActivity` opens from the link, and any page or app can send one, so a link only leads
+to a question. The name and address in it are shown as a claim. A yes binds the pairing to the link's
+client key, its one-use secret and one identity. `RemoteLink` takes one to four relays, `wss://` host names
+only: no ports, addresses or user info. Permissions asked for in the link are ignored. SolCrypt speaks
+with a key made for that pairing, never with the identity's. At most 8 pairings, each for 30 days at most.
+
+**Requests.** `RemoteSession` holds the rules and has no Android in it. A request counts if the paired key
+signed and encrypted it, it is at most two minutes old, and neither its event nor its id was seen before.
+At most 32 wait at once, each for 170 seconds. Each one is answered by a person, under the approval mode
+they chose (one tap while unlocked, biometric, or password), on a screen drawn under the current unlock:
+
+| Asked for | What happens |
+| --- | --- |
+| public key, ping, relay switch, logout | answered, they were part of the yes |
+| listing (30402), counter code (20402), delete a listing (5), photo upload (24242), review (31555), report (1984), profile (0), note (1) | shown in words by `Market`, signed on a yes |
+| send a private message | only a message about an order. Shown whole. See below |
+| read a private message | only a message about an order. Shown before the website gets it |
+| relay login (22242), relay and follow lists, drafts, NIP-04, anything else | refused, nobody is asked |
+
+`Market` checks a request before it is shown and turns every part of it into words. What it has no words
+for is listed as "Also says". Text with hidden or reordering characters is refused in what gets signed
+and marked in what is only shown. A listing says title, price, stock, area, shipping and terms. A
+counter code says the amount in the Lightning invoice, read from the invoice itself, and that SolCrypt
+can't tell whose wallet it is. An upload names one file's hash, its servers and an end within the hour.
+
+**Sending.** One private message takes a website three calls: encrypt it, sign the envelope (kind 13), and
+the same again for the sender's own copy. One question covers them, because SolCrypt encrypts the text
+it showed, and signs an envelope only around a ciphertext it made from it. Any other envelope is refused:
+nobody could say what's inside.
+
+**Reading.** The caller is untrusted and says who wrote a ciphertext, which is why decryption was ruled out
+before. Here SolCrypt opens the message itself, both layers. It checks the envelope's signature and that
+its signer wrote the message inside, and answers `not an order` unless the message is part of an order (kind
+16 or 17 with an order or sale, or kind 14 on an order's subject). So a website never sees the rest of the
+inbox, not even as a question. Several order messages can be allowed at once, with all of them on the screen.
+
+**Staying connected.** The website asks while the browser is in front, and Android freezes apps behind it. So
+`RemoteService`, a foreground service with its own notification and a **Stop for now** button, keeps the relay
+connections. It stops by itself 30 minutes after sign-in, or 4 hours after the last request. A request shows
+a notification with the website's name and no detail, since it can appear on a locked screen. Answers are
+sent again after 3 and 10 seconds as new events, for a browser that was still waking up.
+
+**Locking.** The pairing outlives a lock, so that a request can ask for the unlock. Requests wait unread. The
+lock wipes opened messages and half-finished approvals. An approval drawn before a lock is worth nothing after.
+
+**What this changes in the rules above.** Reviewed for this feature only, on Android only:
+
+- *"No pairing material is persisted."* A pairing is now kept in `files/websites.json`, encrypted under the vault
+  key, so signing in isn't needed after every restart. It never enters the synced vault or a backup.
+- *"Invalidate pending work at lock."* Still so for anything opened or approved. An unread request stays.
+- *"No message crypto API", "DM decryption"* refused. Orders only, as above. NIP-07 and NIP-55 still refuse.
+- *NIP-46 signs kinds 0 and 1 only, for ten minutes, on one relay.* Still so on the desktop.
+- Android had no service running outside a screen. It now has this one, only while a website is connected.
+
+**What it can't do.** It can't check the website's name. A person who approves a false listing or code has
+approved it. The website keeps what it was shown. The relays see that two keys talk, when and how much. A
+relay that wants a login (NIP-42) can't be used. A listing with a photo inside it (Freeman does this only when
+no picture server answers) may be too big for a relay to carry to SolCrypt.
+
+The NIP-44 vectors in `testdata/nip44.json` are the ones go-nostr v0.52.3 tests with (MIT). `Nip44.java` and
+`RelaySocket.java` are written for this, on Bouncy Castle and the platform's TLS. No other code was imported.
 
 ## Linux unpacked extension updates
 
