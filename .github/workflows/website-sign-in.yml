@@ -1,0 +1,55 @@
+# Website sign-in on a throwaway Android: the built app, Chrome, and Freeman Market's real page. Releases nothing.
+name: Website sign-in
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ['feature/website-sign-in']
+    paths: ['android/**', 'scripts/nip46/**', 'scripts/freeman/**', '.github/workflows/website-sign-in.yml']
+  pull_request:
+    paths: ['android/**', 'scripts/nip46/**', 'scripts/freeman/**']
+permissions:
+  contents: read
+concurrency:
+  group: website-sign-in-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  phone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v4
+        with:
+          repository: apv022/freemanmarket
+          ref: bd434735a85ed0609fe4766e0fd90974df323683
+          path: freeman
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Android toolchain
+        run: |
+          "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          tc="$RUNNER_TEMP/android"
+          mkdir -p "$tc"
+          ln -s "$ANDROID_HOME/platforms/android-35/android.jar" "$tc/android.jar"
+          ln -s "$tools/lib/d8.jar" "$tc/r8.jar"
+          echo "$tools" >> "$GITHUB_PATH"
+          echo "TC=$tc" >> "$GITHUB_ENV"
+      - name: Build both apps and the site
+        run: |
+          set -eu
+          (cd freeman/app && npm ci --ignore-scripts --no-audit --no-fund && npm run build) &
+          android/test.sh | tail -1
+          android/build.sh
+          TRIAL=1 android/build.sh
+          android/build.sh # leaves the real app's classes in place for the seed
+          wait
+      - name: The real page against the real code, without the screens
+        run: |
+          set -eu
+          npm install --no-save --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/pw" playwright-core@1.56.0
+          PLAYWRIGHT="$RUNNER_TEMP/pw/x.js" node scripts/freeman/market.mjs "$PWD/freeman" /usr/bin/google-chrome
+      - name: On Android
+        run: bash scripts/nip46/run.sh freeman

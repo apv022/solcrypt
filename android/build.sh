@@ -6,6 +6,8 @@
 #   android/build.sh       build/solcrypt.apk (debug key)
 #   RELEASE=1 android/build.sh   build/solcrypt-release.apk signed with RAYPASS_KEYSTORE / RAYPASS_KEY_ALIAS /
 #                          RAYPASS_KEYSTORE_PASS (environment only, never argv)
+#   TRIAL=1 android/build.sh     build/solcrypt-trial.apk: another app id and name, a made-up vault, debug key.
+#                          It installs beside the real app and is never released (see trial/).
 #
 # Shared with the Go app and packed as raw resources: ../gen/wordlist.txt (passphrases) and
 # ../urlmatch/suffixes.txt (registrable domains), ../urlmatch/equivalent.txt (domains that are one account). The pure-Java tests are android/test.sh.
@@ -23,13 +25,20 @@ unset _JAVA_OPTIONS JAVA_TOOL_OPTIONS 2>/dev/null || true
 for t in aapt aapt2 zipalign apksigner javac keytool; do command -v $t >/dev/null || { echo "missing $t (run android/toolchain.sh)" >&2; exit 1; }; done
 [ -f "$jar" ] || { echo "no $jar (run android/toolchain.sh)" >&2; exit 1; }
 for f in ../gen/wordlist.txt ../urlmatch/suffixes.txt ../urlmatch/equivalent.txt; do [ -f $f ] || { echo "missing $f" >&2; exit 1; }; done
+manifest=AndroidManifest.xml; extra=(); id=()
+if [ -n "${TRIAL:-}" ]; then
+  [ -z "${RELEASE:-}" ] || { echo "a trial copy is never a release" >&2; exit 1; }
+  mkdir -p "$OUT"
+  python3 -I trial/manifest.py AndroidManifest.xml "$OUT/trial-manifest.xml"
+  manifest=$OUT/trial-manifest.xml; extra=(trial); id=(--rename-manifest-package app.solcrypt.trial)
+fi
 if [ -n "${RELEASE:-}" ]; then
   for v in RAYPASS_KEYSTORE RAYPASS_KEY_ALIAS RAYPASS_KEYSTORE_PASS; do
     [ -n "${!v:-}" ] || { echo "RELEASE=1 needs $v" >&2; exit 1; }
   done
   APK=$OUT/solcrypt-release.apk
 else
-  APK=$OUT/solcrypt.apk
+  APK=$OUT/solcrypt${TRIAL:+-trial}.apk
   if [ ! -f "$TC/debug.keystore" ]; then
     keytool -genkeypair -keystore "$TC/debug.keystore" -storetype PKCS12 -storepass android -keypass android \
       -alias solcrypt-debug -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SolCrypt debug build" >/dev/null 2>&1
@@ -46,7 +55,7 @@ aapt2 compile --dir res -o "$OUT/res.zip"
 aapt2 compile "$OUT/res-extra/raw/wordlist.txt" -o "$OUT/res-extra/"
 aapt2 compile "$OUT/res-extra/raw/suffixes.txt" -o "$OUT/res-extra/"
 aapt2 compile "$OUT/res-extra/raw/equivalent.txt" -o "$OUT/res-extra/"
-aapt2 link -o "$OUT/unsigned.apk" -I "$jar" --manifest AndroidManifest.xml --java "$OUT/gen" \
+aapt2 link -o "$OUT/unsigned.apk" -I "$jar" --manifest "$manifest" "${id[@]}" --java "$OUT/gen" \
   --min-sdk-version $MIN_SDK --target-sdk-version $TARGET_SDK --version-name "$VERSION_NAME" --version-code "$VERSION_CODE" \
   "$OUT/res.zip" "$OUT"/res-extra/*.flat
 
@@ -54,7 +63,7 @@ aapt2 link -o "$OUT/unsigned.apk" -I "$jar" --manifest AndroidManifest.xml --jav
 # subset Android 8 (API 26) also has, so nothing newer than minSdk slips in from java.*.
 source ./secp.sh
 javac -Xlint:all -Xlint:-options -Xlint:-classfile -Xlint:-serial -Xlint:-deprecation -Xlint:-rawtypes -Xlint:-unchecked \
-  --release 8 -classpath "$jar:$bc" -d "$OUT/classes" $(find src "$OUT/gen" -name '*.java')
+  --release 8 -classpath "$jar:$bc" -d "$OUT/classes" $(find src "${extra[@]}" "$OUT/gen" -name '*.java')
 
 if [ -f "$TC/r8.jar" ]; then
   java -cp "$TC/r8.jar" com.android.tools.r8.D8 --lib "$jar" --min-api $MIN_SDK --release --output "$OUT/dex" "$bc" $(find "$OUT/classes" -name '*.class')
