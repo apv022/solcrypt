@@ -331,3 +331,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Bind NIP-07 popup review to one browser tab and one validated server ticket. Cover actual installed Chromium and Brave, close, denial, signature, replay and revoke.
 - Exercise real Amethyst photo picker with the public app icon and network isolation. Extend browser mocks with native window lifecycle events.
 - Block untrusted overlays on supported Android windows and document the popup and file-specific authorization boundaries.
+- Keep the real Amethyst release offline. Confirm network failure, use a reserved avatar URL and check its exact profile review.

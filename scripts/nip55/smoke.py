@@ -18,7 +18,7 @@ def find(pattern,tries=5):
         for n in nodes:
             if re.search(pattern,label(n),re.I): return n
         time.sleep(.4)
-    print('Controls',[(n['class'].split('.')[-1],label(n)[:55]) for n in nodes if label(n) and len(label(n))<56 and not n.get('password')=='true'][:18])
+    print('Controls',[(n['class'].split('.')[-1],label(n)[:55]) for n in nodes if label(n) and len(label(n))<56 and not re.search(r'npub|nprofile|[0-9a-f]{12}',label(n),re.I) and not n.get('password')=='true'][:18])
     raise AssertionError(pattern)
 def tap(n):
     x,y,a,b=map(int,re.findall(r'\d+',n['bounds']))
@@ -190,13 +190,20 @@ find('Authorize a Blossom upload',10)
 scroll('Any Blossom server')
 scroll('SHA-256')
 approve()
-time.sleep(4)
-find('offlinefixture')
+# Public media hosts are deliberately unreachable. Finish the profile with
+# a reserved HTTPS test URL, not a public upload or a fabricated success.
+find('Failed to upload media',30)
+click('^Close$')
 print('PASS offline Amethyst photo picker and Blossom prompt, network blocked',flush=True)
+tap(scroll('Avatar URL'))
+shell('input','text','https://example.org/avatar.png')
+shell('input','keyevent',111)
+find('example.org/avatar.png')
 click('^Save$')
 find('Replace your public profile',10)
 find('android:com.vitorpamplona.amethyst:')
 scroll('name = "offlinefixture"')
+scroll('picture = "https://example.org/avatar.png"')
 approve()
 find('Publish an empty external identity list')
 approve()
@@ -204,6 +211,8 @@ time.sleep(3)
 assert find('offlinefixture')['package']=='com.vitorpamplona.amethyst'
 print('PASS Amethyst offline profile edit, kind 0 review and local readback')
 
+# Keep the external app's asynchronous dialogs out of subsequent lock tests.
+shell('am','force-stop','com.vitorpamplona.amethyst')
 def attempt(mode):
     shell('am','start','-S','-W','-n','test.nip55/.Client','--es','mode',mode)
 
