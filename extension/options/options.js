@@ -16,6 +16,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 async function test() {
   setStatus('', 'Testing…');
+  $('signer-capability').textContent = 'Nostr helper support unconfirmed.';
   $('facts').classList.add('hidden');
   let r;
   try {
@@ -31,6 +32,9 @@ async function test() {
   }
   $('facts').classList.remove('hidden');
   $('f-host').textContent = `${r.host.host} ${r.host.version}`;
+  $('signer-capability').textContent = r.host.nostr_popup === true ?
+    'The connected helper accepts Nostr approval requests. A matching identity and an unlocked local vault are still required.' :
+    'This helper does not report Nostr support. Older helpers can connect for passwords and still refuse login. If requests fail, prepare the managed folder in local Settings and choose Connect signed helper below.';
   $('f-sol').textContent = r.host.sol || 'not found';
   if (r.error) {
     $('f-vault').textContent = r.error.message;
@@ -64,7 +68,7 @@ if (location.href === 'chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/optio
         {request:['check',receipt.Token,version,'']});
       if (check?.version !== version || check.status !== 'current') throw Error();
       const ping = await chrome.runtime.sendNativeMessage('app.solcrypt.channel',{id:1, action:'ping'});
-      if (!ping?.ok || ping.result?.host !== 'solcrypt-native' || ping.result.version !== version) throw Error();
+      if (!ping?.ok || ping.result?.host !== 'solcrypt-native' || ping.result.version !== version || ping.result.nostr_popup !== true) throw Error();
       await chrome.storage.local.set({signedChannel:true});
       chrome.runtime.reload();
     } catch {

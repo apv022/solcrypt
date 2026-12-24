@@ -354,3 +354,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Test preserved standalone 0.3.6 registration with a parallel signed app alias. Add owner-only script-free local review for Linux desktops with xdg-open and no dialog utility.
 - Opt in to signed managed-folder refresh at startup. Test rollback, tamper and disable, activate from Options and exercise private approval in installed Brave.
 - Exercise the digest-pinned signed 0.3.12 app before migration. Published 0.3.6 standalone host reports dev and rejects nostr_request while ping succeeds. Report on-disk enrollment separately from active browser state.
+- Report Nostr popup capability separately from native connectivity. Exercise activation without waiting for navigation in a closing Options tab and inspect the actual toolbar via the extension popup view.

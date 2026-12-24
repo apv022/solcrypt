@@ -136,7 +136,7 @@ with sync_playwright() as pw:
     activate.goto(extension)
     activate.click('#check-update')
     activate.locator('#activate:visible').wait_for()
-    activate.click('#activate')
+    activate.click('#activate',no_wait_after=True)
     manager.wait_for_timeout(1800)
     verify(b,'0.3.1')
     print('PASS opted-in folder advanced before opening Settings and activated from Options',flush=True)
@@ -178,10 +178,11 @@ with sync_playwright() as pw:
     opts.goto(extension)
     opts.click('#test')
     opts.locator('#dot.ok').wait_for()
+    assert 'does not report' in opts.inner_text('#signer-capability')
     assert opts.inner_text('#f-host')=='solcrypt-native dev'  # digest-pinned 0.3.6 shipped this version label
     opts.locator('#last-request').filter(has_text='helper refused').wait_for()
     print('PASS connected legacy helper reproduced missing approval',flush=True)
-    opts.click('#channel')
+    opts.click('#channel',no_wait_after=True)
     manager.wait_for_timeout(2000)
     verify(b,'0.3.13')
     assert registration.read_bytes()==original
@@ -241,29 +242,16 @@ with sync_playwright() as pw:
     fixture.reload()
     fixture.bring_to_front()
     fixture.wait_for_function('!!window.nostr')
-    old_id=session.send('Target.getTargetInfo')['targetInfo']['targetId']
     opened=session.send('Runtime.evaluate',dict(expression="chrome.action.openPopup()",awaitPromise=True,userGesture=True))
     assert 'exceptionDetails' not in opened, 'Brave rejected openPopup'
-    cdp=b.new_cdp_session(fixture)
     def popup_text():
-        url=extension.replace('options/options','popup/popup')
-        for _ in range(20):
-            target=next((x for x in cdp.send('Target.getTargets')['targetInfos'] if x['url']==url and x['targetId']!=old_id),None)
-            if target: break
-            fixture.wait_for_timeout(100)
-        assert target, 'No Brave toolbar popup target'
-        sid=cdp.send('Target.attachToTarget',dict(targetId=target['targetId']))['sessionId']
-        messages=[]
-        def message(m):
-            if m.get('sessionId')==sid: messages.append(json.loads(m['message']))
-        cdp.on('Target.receivedMessageFromTarget',message)
-        for i in range(15):
-            req=dict(id=i+1,method='Runtime.evaluate',params=dict(expression="document.querySelector('#provider')?.textContent",returnByValue=True))
-            cdp.send('Target.sendMessageToTarget',dict(sessionId=sid,message=json.dumps(req)))
+        for _ in range(30):
+            view=session.send('Runtime.evaluate',dict(
+                expression="chrome.extension.getViews({type:'popup'})[0]?.document.getElementById('provider')?.textContent",
+                returnByValue=True))
+            value=view['result'].get('value','')
+            if value.startswith('https://signer.example.org'): return value
             fixture.wait_for_timeout(150)
-            for m in messages:
-                value=m.get('result',{}).get('result',{}).get('value','')
-                if value.startswith('https://signer.example.org'): return value
         raise AssertionError('Toolbar did not identify the active HTTPS tab')
     status=popup_text()
     assert 'SolCrypt provides' in status, status
