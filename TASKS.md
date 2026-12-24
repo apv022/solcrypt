@@ -357,3 +357,6 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Report Nostr popup capability separately from native connectivity. Exercise activation without waiting for navigation in a closing Options tab and inspect the actual toolbar via the extension popup view.
 - Revalidate static UI modules after desktop upgrades. Check that Settings exposes the actual opt-in on migration from signed 0.3.12, including one hard reload if the old UI remains visible.
 - Handle confirmed Options target destruction during reload only. Verify Nostr capability and exact version through a new Options document after the side-by-side switch.
+
+- Add foreground follow lists, nonempty public relay lists and authenticated text-note reposts. Bind remembered choices to a single identity for the verified caller and operation. Exercise Brave popup approvals, Android biometric review and offline Amethyst follow with disposable accounts. Keep direct messages, generic reposts and silent allows out of scope until a separate safe design is reviewed.
+- Put signed Linux extension setup and activation first. Keep automatic refresh opt-in, distinguish update registration failures, move developer downloads under advanced help and check button visibility and hit testing in a narrow installed Brave window.

@@ -415,7 +415,7 @@ kbd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; 
 .browser-setup summary { cursor: pointer; padding: var(--space-3) var(--space-4); color: var(--tint); }
 .browser-setup .opt { padding-block: var(--space-3); overflow-wrap: anywhere; }
 .browser-setup code { user-select: all; background: var(--surface-2); }
-.browser-setup #ext-register, .browser-setup #helper-build:not(:empty) { display: block; padding: var(--space-2); }
+.browser-setup #helper-build:not(:empty) { display: block; padding: var(--space-2); }
 .browser-setup select { margin-inline-start: var(--space-2); }
 
 #nostr-review { overflow-wrap: anywhere; padding: 1rem; }

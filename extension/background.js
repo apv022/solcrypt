@@ -370,6 +370,7 @@ async function promptNostr(m, tab, origin, documentId) {
     if (stage === 'native') {
       if (isLocked(e)) stage = 'locked';
       else if (e?.message === 'nostr_no_identity') stage = 'identity';
+      else if (e?.message === 'nostr_pin') stage = 'pin';
       else if (e?.message === 'nostr_muted') stage = 'muted';
       else if (e?.message === 'nostr_blocked') stage = 'blocked';
       else if (e?.message === 'nostr_busy') stage = 'busy';

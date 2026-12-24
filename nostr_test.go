@@ -12,6 +12,7 @@ import (
 
 	"github.com/apv022/sol/sdk/go/sol"
 	"github.com/apv022/solcrypt/vault"
+	"github.com/btcsuite/btcd/btcec/v2"
 	"github.com/btcsuite/btcd/btcec/v2/schnorr"
 )
 
@@ -429,7 +430,11 @@ func TestScopedBrowserRules(t *testing.T) {
 		return r["Pending"].(map[string]any)["Token"].(string)
 	}
 	call(t, a, decision, map[string]any{"op": "approve", "token": start(site, ""), "key": pub, "password": pw, "remember": true})
+	other := call(t, a, owner, map[string]string{"op": "create", "password": pw}).obj(t)["Hex"].(string)
 	token := start(site, pub)
+	if raw(a, decision, map[string]any{"op": "approve", "token": token, "key": other, "password": pw}, opts{}).code == 200 {
+		t.Fatal("identity pin bypass")
+	}
 	if raw(a, decision, map[string]any{"op": "approve", "token": token, "key": pub}, opts{}).code == 200 {
 		t.Fatal("skipped authentication")
 	}
@@ -463,5 +468,64 @@ func TestPublicSocialKinds(t *testing.T) {
 				t.Fatalf("kind %d", kind)
 			}
 		}
+	}
+}
+
+func TestPublicListsAndRepost(t *testing.T) {
+	k, err := btcec.NewPrivateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer k.Zero()
+	pub := public(k).Hex
+	relay := "wss://relay.example.org/"
+	check := func(kind int, tags [][]string, body string, valid bool) {
+		t.Helper()
+		b, _ := json.Marshal(note{Kind: kind, Content: body, Tags: tags, Created: 1000})
+		n, err := parseNote(string(b), time.Unix(1000, 0))
+		if valid != (err == nil) {
+			t.Fatalf("unexpected kind %d decision", kind)
+		}
+		if valid {
+			signed, e := n.sign(k)
+			if e != nil || signed.Kind != kind || signed.Content != body {
+				t.Fatal("changed event")
+			}
+		}
+	}
+	check(3, [][]string{}, "", true)
+	check(3, [][]string{{"p", pub, "", "Alias"}}, "{}", true)
+	check(3, [][]string{{"p", pub}, {"p", pub}}, "", false)
+	check(3, [][]string{{"p", pub, "https://example.org"}}, "", false)
+	check(3, [][]string{{"p", pub}}, "hidden", false)
+	check(3, [][]string{{"p", pub, "", "bad\nlabel"}}, "", false)
+	check(10002, [][]string{}, "", false)
+	check(10002, [][]string{{"client", "Amethyst"}}, "", false)
+	check(10002, [][]string{{"r", relay, "read"}, {"r", "wss://other.example.org", "write"}}, "", true)
+	check(10002, [][]string{{"r", relay, "sign"}}, "", false)
+	check(10002, [][]string{{"r", "wss://user@relay.example.org"}}, "", false)
+	check(10002, [][]string{{"r", relay}, {"r", relay, "read"}}, "", false)
+	check(22242, [][]string{{"relay", relay}}, "", false)
+	for _, raw := range []string{`{"kind":3,"tags":[],"created_at":1000}`, `{"kind":3,"tags":[["p","` + pub + `",null]],"created_at":1000,"content":""}`} {
+		if _, err := parseNote(raw, time.Unix(1000, 0)); err == nil {
+			t.Fatal("missing or null field")
+		}
+	}
+	for _, protected := range []bool{false, true} {
+		tags := [][]string{}
+		if protected {
+			tags = append(tags, []string{"-"})
+		}
+		original, err := (note{Kind: 1, Content: "old note", Tags: tags, Created: 100}).sign(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(original)
+		refs := [][]string{{"e", original.ID, relay, pub}, {"p", pub}, {"k", "1"}}
+		check(6, refs, string(b), !protected)
+		check(6, refs, strings.Replace(string(b), "old note", "changed", 1), false)
+		check(6, refs, strings.Replace(string(b), original.Sig, strings.Repeat("0", 128), 1), false)
+		refs[1][1] = strings.Repeat("0", 64)
+		check(6, refs, string(b), false)
 	}
 }

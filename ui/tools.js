@@ -173,8 +173,8 @@ function drawSettings(focus) {
         <div class="opt col">
           <label>Browser <select id="ext-browser"><option value="brave">Brave</option><option value="chromium">Chromium</option><option value="chrome">Chrome</option></select></label>
           <label><input type="checkbox" id="desktop-auto"> Automatically refresh the managed folder when the signed Linux app starts after an upgrade</label>
-          <small>This choice applies to the shared folder. Leave unchecked and confirm setup to turn it off. Reload SolCrypt in the browser or restart it to activate a new version.</small>
-          <button type="button" class="primary" data-s="desktop">Install or update extension</button>
+          <small>Choose once for the shared folder. To turn off refresh, clear the box and confirm setup again. Reload the extension or restart Brave or Chromium to activate new files.</small>
+          <button type="button" class="primary large" data-s="desktop">Install or update extension</button>
           <small id="desktop-status" role="status"></small>
           <div id="desktop-result" hidden>
             <p>Open <code id="desktop-page"></code> and enable Developer mode if your browser allows it.</p>
@@ -183,30 +183,30 @@ function drawSettings(focus) {
             <button type="button" data-s="copy-folder">Copy folder path</button>
             <p><b>Already using this folder?</b> Click Reload on the SolCrypt extension card. Check the version and use Extension options → Test connection.</p>
           </div>
-          <small>Linux desktop · Approve the separate local review. If no dialog utility is available, the desktop opens a private SolCrypt approval document. In KDialog, select Approve once and press OK. The browser controls installation and reload. Firefox requires a signed XPI for permanent installation.</small>
+          <small>On this Linux desktop, confirm your password here. Then approve the separate local prompt or private SolCrypt document. The document never asks for a password. In KDialog select Approve once, then OK.</small>
         </div>
         <details class="manual-setup">
-        <summary>Manual setup and connection help</summary>
+        <summary>Connection and update help</summary>
         <div class="opt col">
-          <strong>Linux · Set up in-place updates once</strong>
-          <span>Use the signed local SolCrypt app (0.3.8 or later) with Brave or Chromium. On this browser desktop only, open the browser first, then run</span>
-          <code id="ext-setup"></code>
-          <span>Confirm SETUP. In Developer mode, choose <b>Load unpacked</b> once and select <code>~/.solcrypt-extension/current</code>. In Home, press Ctrl+H to show hidden folders. Keep your existing extension installed and check its ID and settings. Respect browser policy.</span>
-          <small>Update status is local to <b>Extension options → Check installed app</b>. After each signed desktop app upgrade, choose <b>Update extension</b> there and confirm with Zenity or KDialog. This page cannot see your browser installation. Firefox requires a signed XPI for permanent installation.</small>
+          <strong>Brave and Chromium on Linux</strong>
+          <span>Open the browser on this computer. Use <b>Install or update extension</b> above to prepare the managed folder and register the local helper. No terminal or ZIP required.</span>
+          <span>For first setup or an older unpacked copy, use <b>Load unpacked</b> once in Developer mode if permitted. Choose <code>~/.solcrypt-extension/current</code>. Keep the existing extension installed.</span>
+          <span>When automatic refresh is on, signed app upgrades refresh the files. In <b>Extension options → Check installed app</b>, choose <b>Reload to activate</b> if offered. With refresh off, use the button above after upgrading.</span>
+          <span>Use <b>Extension options → Test connection</b>. If an older helper refuses Nostr, finish setup above and choose <b>Connect signed helper</b> in Extension options.</span>
+          <small>Remote access cannot register a browser. Open your local SolCrypt app on the browser desktop and confirm the existing vault is paired. Firefox requires a signed XPI for permanent installation.</small>
+        </div>
+        <details>
+        <summary>Advanced manual downloads for other installations</summary>
+        <div class="opt col">
           <strong>Manual ZIP alternative</strong>
           <button type="button" data-s="extension" class="tinted"><sol-icon name="download"></sol-icon>Download extension ZIP</button>
           <small id="ext-status" role="status">From this SolCrypt build. Already installed? Skip to Test connection.</small>
           <span>Unzip into a permanent folder. Open <code id="ext-page">brave://extensions</code>, turn on Developer mode, choose <b>Load unpacked</b> and select the folder containing manifest.json. Review the permissions before accepting.</span>
         </div>
         <div class="opt col">
-          <strong>2. Test connection</strong>
-          <span>Open the SolCrypt extension’s <b>Details → Extension options → Test connection</b>. Only the extension can check the helper. If connected to your existing vault, skip to step 3.</span>
-          <span>If the helper is missing on Linux, run this once in a terminal on the computer running the browser. It registers only the selected browser and remembers the local Sol paths.</span>
-          <code id="ext-register"></code>
-          <small>Viewing remotely? Never run this on the vault server. First pair Sol on this desktop and confirm your existing items in local SolCrypt. Do not create a new vault.</small>
           <details>
-            <summary>Linux package missing the helper?</summary>
-            <span>With Go 1.27.5 or newer, extract this small source ZIP into its own permanent folder. Open a terminal in that folder and run the command shown after download. No full Linux archive required.</span>
+            <summary>Standalone Linux helper for developers</summary>
+            <span>Skip this if you use the signed SolCrypt app. For a custom build with Go 1.27.5 or newer, extract into a permanent folder and run the displayed command there on the browser desktop only.</span>
             <button type="button" data-s="helper">Download helper source</button>
             <small id="helper-status" role="status"></small>
             <code id="helper-build"></code>
@@ -214,9 +214,10 @@ function drawSettings(focus) {
           <span>Restart the browser and test again. If Sol is unavailable, start it locally. If the vault is locked, unlock it in SolCrypt.</span>
         </div>
         <div class="opt col">
-          <strong>3. Check save and fill</strong>
+          <strong>Check save and fill</strong>
           <span>Sign in to a trusted HTTPS test site with a test account. Choose <b>Save</b> in the SolCrypt prompt and check the new item in your vault. Sign out, return to the login form and choose the saved login from the SolCrypt field icon.</span>
         </div>
+        </details>
         </details>
       </div>
       <h3 class="group-title">Master password</h3>
@@ -355,21 +356,22 @@ async function desktopSetup(button) {
   const alive = session.guard(), select = $('ext-browser'), browser = select.value;
   const status = $('desktop-status');
   if (!localDesktop() || !['brave','chromium'].includes(browser)) return;
-  button.disabled = select.disabled = true;
+  button.disabled = select.disabled = $('desktop-auto').disabled = true;
   $('desktop-result').hidden = true;
   const help = {
     desktop_session: 'Open the unlocked app on the same Linux desktop. Check that Sol is running in your graphical session with the standard configuration folder.',
     desktop_app: 'Check that Sol and the signed SolCrypt app are installed locally with safe ownership and permissions.',
     desktop_profile: 'Open the selected browser once. Its standard profile folder must belong to you and must not be linked or writable by others.',
     desktop_bundle: 'The embedded extension failed validation. Update the signed SolCrypt app.',
-    desktop_consent: 'Desktop confirmation was cancelled, timed out or could not open. Retry and approve the separate desktop window.',
-    desktop_helper: 'The native helper failed its installation checks. Repair the signed local installation.',
+    desktop_consent: 'Desktop confirmation was cancelled or timed out. Check that local HTML files open in a browser and retry. Approve the separate window within 45 seconds.',
+    desktop_helper: 'Automatic refresh requires the signed Sol Apps installation without a separate bundled helper. Check your installation or retry with automatic refresh off.',
+    desktop_updater: 'Could not register the update helper. Check write access to the selected browser profile. A conflicting update registration must be reviewed separately and was preserved.',
     desktop_registration: 'Could not register the helpers. Check the local Sol connection and use Test connection in extension options. Conflicting registrations are never overwritten.',
     desktop_permission: 'Could not write to the private extension folder. Check permissions, free space and other updates in progress.',
     desktop_validation: 'The managed folder failed validation or contains a newer version. Existing files were preserved.',
     unauthorized: 'Check your master password and try again.',
     forbidden: 'Setup expired or the local owner check failed. Reopen Settings on this computer and retry.',
-    dialog: 'Install KDialog, Zenity or xdg-utils through your graphical package manager if none is available. SolCrypt needs a separate desktop confirmation.',
+    dialog: 'No local confirmation tool found. Use your graphical package manager to install xdg-utils if needed, then retry. KDialog and Zenity are optional.',
   };
   const request = async mode => {
     const response = await fetch('/desktop-ticket', {method:'POST', mode:'same-origin', credentials:'omit',
@@ -384,7 +386,7 @@ async function desktopSetup(button) {
     status.textContent = '';
     const automatic = $('desktop-auto').checked;
     const password = await askPassword('Prepare extension for ' + (browser === 'brave' ? 'Brave' : 'Chromium'),
-      'Confirm your master password. Then approve the separate prompt on this desktop.', 'Continue');
+      'Automatic refresh will be ' + (automatic ? 'on' : 'off') + '. Confirm your master password, then approve the separate desktop prompt.', 'Continue');
     if (!password || !alive() || !button.isConnected) return;
     status.textContent = 'Waiting for desktop confirmation…';
     const response = await request('prepare');
@@ -400,6 +402,7 @@ async function desktopSetup(button) {
       Object.hasOwn(help,e?.code) ? help[e.code] : 'Could not reach desktop setup. Check the local Sol app and reopen Settings.';
   } finally {
     button.disabled = select.disabled = false;
+    if (button.isConnected) $('desktop-auto').disabled = false;
   }
 }
 function updateBrowserGuide() {
@@ -428,9 +431,7 @@ function updateBrowserGuide() {
   const build = $('helper-build');
   if (build.dataset.version) build.textContent = 'GOWORK=off go build -buildvcs=false -trimpath -ldflags "-s -w -X main.version=' + build.dataset.version + '" -o solcrypt-native . && ./solcrypt-native register ' + browser;
   $('ext-page').textContent = browser === 'brave' ? 'brave://extensions' : 'chrome://extensions';
-  $('ext-setup').textContent = browser === 'chrome' ? 'Use the manual ZIP or your browser’s approved distribution.' :
-    '"${SOL_DIR:-$HOME/.local/share/sol}/apps/solcrypt/solcrypt" browser-setup ' + browser;
-  $('ext-register').textContent = '"${SOL_DIR:-$HOME/.local/share/sol}/apps/solcrypt/solcrypt-native" register ' + browser;
+
 }
 
 async function downloadExtension(button) {

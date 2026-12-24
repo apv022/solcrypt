@@ -62,4 +62,29 @@ def prompts(browser,site,password,expected=None):
     site.bring_to_front()
     site.wait_for_timeout(2800)
     assert site.evaluate(reaction+'.then(()=>false,()=>true)')
-    print('PASS per-origin preference still prompts and reaction denial persists within session',flush=True)
+    print('PASS per-origin identity pin still prompts and reaction denial persists within session',flush=True)
+    return event
+
+def public_actions(browser,site,password,note):
+    import json,time
+    relay='wss://relay.example.org'
+    key=note['pubkey']
+    for kind,title,tags,content in [
+            (3,'follow list',[['p',key,'','Alias']],'{}'),
+            (10002,'relay list',[['r',relay,'read']],''),
+            (6,'Repost',[['e',note['id'],relay,key],['p',key],['k','1']],json.dumps(note))]:
+        site.bring_to_front()
+        site.wait_for_timeout(2800)
+        original=dict(kind=kind,tags=tags,content=content,pubkey=key,created_at=int(time.time()))
+        with browser.expect_page() as opened:
+            site.evaluate('e=>{window.approved=nostr.signEvent(e).catch(()=>null)}',original)
+        p=opened.value
+        p.locator('#allow:enabled').wait_for()
+        assert title in p.inner_text('#operation') and p.inner_text('#origin')==site.evaluate('location.origin')
+        assert ('Omitted entries' if kind!=6 else key) in p.inner_text('#warning')
+        p.bring_to_front()
+        p.fill('#password',password)
+        p.click('#allow')
+        signed=site.evaluate('window.approved')
+        assert signed and all(signed[k]==v for k,v in original.items()) and len(signed['sig'])==128
+    print('PASS installed follow and relay list replacements and verified public repost',flush=True)

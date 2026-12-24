@@ -683,3 +683,29 @@ and uses the same locked exchange and retained rollback copy. No browser
 registration changes at startup. Rollback breaks the enrollment chain. The
 trust root remains Sol's signed installation. The local bundle hash alone
 cannot authenticate a publisher. Activation remains under browser control.
+
+### Public lists, reposts and identity pins
+
+Reviewed nostr-protocol/nips d391871 (02, 18, 65), Amethyst 9a17e6b
+FollowAction and Quartz 740df89 ContactListEvent, RepostEvent and
+AdvertisedRelayListEvent. Independent implementation with existing signing
+libraries. No source or dependencies imported. Amethyst's first follow can
+use an empty legacy relay map. A follow or relay update replaces a list,
+so show all entries, warn about removals and reject hidden extra payloads.
+Reject an empty relay list, non-WSS hints and unknown tag types. Never
+fetch a URL. Reposts require a signed kind 1 note matching author, digest
+and relay reference. Reject protected notes, generic and nested reposts.
+
+The earlier identity preference is now a restriction. Bind a pending request
+to the pinned key and check at completion. Reject mismatches. Lock, reset,
+expiry and caller-wide blocks still apply. A temporary denial continues to
+cover all identities for that caller and operation, including requests
+without a key. The new event types require foreground NIP-55 or the local
+NIP-07 popup. NIP-46 limits remain unchanged.
+
+Unlike Amber there is no silent allow. A compromised page can initiate
+requests under the real origin. Neither encrypted message method proves
+that ciphertext belongs to a conversation selected by the owner. Returning
+plaintext to the requesting page or an Android provider can expose private
+history. NIP-04 also lacks authenticated encryption. No message operations,
+payment authorizations or relay authentication are enabled here.

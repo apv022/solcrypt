@@ -230,6 +230,19 @@ time.sleep(2)
 assert any(n['package']=='com.vitorpamplona.amethyst' for n in ui())
 print('PASS Amethyst offline post composer and kind 1 approval handoff',flush=True)
 
+# A synthetic test vector, unrelated to the local account. No relay access.
+target='npub1lycg5qvjtrp3qjf5f7zl382j9x6nrjz9sdhenvyxq8c3808qxmus6gq266'
+shell('am','start','-W','-a','android.intent.action.VIEW','-d','nostr:'+target,'-p','com.vitorpamplona.amethyst')
+time.sleep(2)
+dismiss_prompts()
+click('^Follow$')
+find('Replace your public follow list',10)
+find('android:com.vitorpamplona.amethyst:')
+scroll('Omitted entries')
+approve()
+find('^Following$|^Unfollow$',10)
+print('PASS Amethyst offline follow, fingerprint and local readback',flush=True)
+
 # Keep the external app's asynchronous dialogs out of subsequent lock tests.
 shell('am','force-stop','com.vitorpamplona.amethyst')
 def attempt(mode):

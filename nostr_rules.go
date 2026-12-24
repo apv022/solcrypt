@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// Rules are local to one unlocked session. A preferred public key only
-// preselects a radio button. There is no automatic positive decision.
+// Rules are local to one unlocked session. An explicit identity pin narrows
+// the choices on subsequent requests. There is no automatic positive decision.
 type signerRule struct {
 	Client, Scope, Preferred string
 	Muted                    bool

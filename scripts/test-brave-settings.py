@@ -49,14 +49,22 @@ def setup(browser, version, deny=False, legacy=False):
             browser.new_cdp_session(ui).send('Page.reload',dict(ignoreCache=True))
         if not ui.locator('[data-s=desktop]').count():
             ui.locator('[data-view="settings"]').first.click()
-    if version!='0.3.12': ui.check('#desktop-auto')
+    if version!='0.3.12':
+        if deny:
+            ui.set_viewport_size(dict(width=740,height=630))
+            assert not ui.is_checked('#desktop-auto')
+            assert not ui.locator('.manual-setup').evaluate('e=>e.open')
+        button.scroll_into_view_if_needed()
+        assert button.is_visible() and button.inner_text()=='Install or update extension'
+        assert button.evaluate('e=>{const r=e.getBoundingClientRect();return r.width>100 && r.height>=36 && e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}')
+        ui.check('#desktop-auto')
     button.evaluate('b=>b.click()')
     assert not ui.locator('.dlg-form').count()
     if deny:
         ui.route('**/desktop-ticket',lambda route: route.fulfill(status=503))
         button.click()
         button.locator('xpath=self::*[not(@disabled)]').wait_for()
-        assert 'Install KDialog' in ui.inner_text('#desktop-status') and not ui.locator('.dlg-form').count()
+        assert 'No local confirmation tool' in ui.inner_text('#desktop-status') and not ui.locator('.dlg-form').count()
         ui.unroute('**/desktop-ticket')
         button.click()
         ui.fill('.dlg-form input[name=p1]','incorrect fixture')
@@ -184,7 +192,7 @@ with sync_playwright() as pw:
     manager.wait_for_timeout(1500)
     verify(b,'0.3.13')
     print('PASS Brave Settings update and browser reload',flush=True)
-    from nip07_fixture import prompts
+    from nip07_fixture import prompts, public_actions
     fixture=b.new_page()
     fixture.route('https://signer.example.org/**',lambda route: route.fulfill(content_type='text/html',body='<title>Local fixture</title>'))
     fixture.goto('https://signer.example.org/login')
@@ -209,7 +217,7 @@ with sync_playwright() as pw:
     connected.close()
     assert registration.read_bytes()==original
     fixture.reload()
-    prompts(b,fixture,password)
+    original_note=prompts(b,fixture,password)
     print('PASS side-by-side signed helper with original registration preserved',flush=True)
     # A replacement document at the very same URL must lose the request.
     fixture.bring_to_front()
@@ -247,6 +255,7 @@ with sync_playwright() as pw:
     subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.unlock','--args','-','--json'],
         input=json.dumps(dict(password=password)).encode(),check=True,stdout=subprocess.DEVNULL)
     print('PASS Brave locked diagnostic with generic site refusal',flush=True)
+    public_actions(b,fixture,password,original_note)
     def probe():
         expression="""(async()=>{
           const [tab]=await chrome.tabs.query({url:'https://signer.example.org/login'});

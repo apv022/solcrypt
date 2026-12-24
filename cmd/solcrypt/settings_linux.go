@@ -181,8 +181,11 @@ func prepareDesktop(ctx context.Context, browser string, active func() bool) (st
 		cmd = exec.CommandContext(ctx, helper, "register", browser)
 	}
 	cmd.Env = []string{"HOME=" + home, "SOL_BIN=" + daemon, "SOL_DIR=" + base}
-	if !active() || cmd.Run() != nil || !active() || registerUpdate(home, browser, exe) != nil || !active() || ctx.Err() != nil {
+	if !active() || cmd.Run() != nil || !active() || ctx.Err() != nil {
 		return "", solcrypt.DesktopStage("desktop_registration")
+	}
+	if registerUpdate(home, browser, exe) != nil || !active() || ctx.Err() != nil {
+		return "", solcrypt.DesktopStage("desktop_updater")
 	}
 	if change && stage(root, v, f, parent) != nil {
 		return "", solcrypt.DesktopStage("desktop_permission")
