@@ -285,13 +285,35 @@ function endReview(r, result = null, code = 'cancelled') {
   if (review !== r) return;
   review = null;
   clearTimeout(r.timer);
+  r.documentPort?.disconnect();
   signerStatus(r.source, result ? 'returned' : code);
   if (!result && r.token) call('solcrypt.nostr_decision', { op:'deny', token:r.token }).catch(() => {});
   if (r.windowId !== undefined) chrome.windows.remove(r.windowId).catch(() => {});
   r.resolve({ result });
 }
 
-async function promptNostr(m, tab, origin) {
+// A page can change paths with history.replaceState during login. Trust
+// only the browser-provided document ID and a live top-frame bridge.
+function bindDocument(r, documentId, id) {
+  if (!documentId) return Promise.resolve(); // retain strict URL cancellation on older browsers
+  return new Promise((resolve,reject) => {
+    const port = r.documentPort = chrome.tabs.connect(r.source, {name:'nostr-document', documentId});
+    const deadline = setTimeout(() => { reject(Error()); }, 2000);
+    port.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError;
+      clearTimeout(deadline);
+      endReview(r, null, 'navigation');
+      reject(Error());
+    });
+    port.onMessage.addListener(reply => {
+      clearTimeout(deadline);
+      if (reply?.id === id && review === r) resolve();
+      else reject(Error());
+    });
+  });
+}
+
+async function promptNostr(m, tab, origin, documentId) {
   if (review || !tab.active || tab.incognito) {
     signerStatus(tab.id, review ? 'busy' : 'focus');
     return {result:null};
@@ -303,6 +325,8 @@ async function promptNostr(m, tab, origin) {
   let stage = 'bridge';
   signerStatus(tab.id, 'received');
   try {
+    await bindDocument(r, documentId, m.id);
+    if (review !== r) return finished;
     const now = Date.now();
     const { nostrCooldown = [] } = await chrome.storage.session.get('nostrCooldown');
     const recent = nostrCooldown.filter(x => now - x.at < 60000);
@@ -351,7 +375,12 @@ async function promptNostr(m, tab, origin) {
 }
 
 chrome.tabs.onUpdated.addListener((id, change) => {
-  if (review?.source === id && (change.url || change.status === 'loading')) endReview(review,null,'navigation');
+  const r = review;
+  if (r?.source !== id || (!change.url && change.status !== 'loading')) return;
+  if (r.documentPort && change.url) {
+    try { if (new URL(change.url).origin === r.origin) return; } catch { /* reject */ }
+  }
+  endReview(r, null, 'navigation');
 });
 chrome.tabs.onRemoved.addListener(id => {
   if (review && (id === review.source || id === review.tabId)) endReview(review);
@@ -385,7 +414,7 @@ async function onContent(m, sender) {
     if (sender.frameId !== 0 || !sender.tab?.url || !origin.startsWith('https://') ||
         new URL(sender.tab.url).origin !== origin || (sender.origin !== undefined && sender.origin !== origin))
       throw new SolCryptError('forbidden', 'Top-level HTTPS required');
-    return promptNostr(m, sender.tab, origin);
+    return promptNostr(m, sender.tab, origin, sender.documentId);
   }
   switch (m.type) {
     case 'cs.state':

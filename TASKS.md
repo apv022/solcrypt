@@ -338,3 +338,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Exercise Primal web login in the disposable Brave session with only static resources available.
 - Probe provider availability from the toolbar and keep fixed request outcomes in the extension session only. Check local-only locked and missing identity outcomes.
 - Run the signed 0.3.11 app against a managed upgrade after legacy unpacked adoption. Test prompt expiry and locked denial.
+- Bind the popup to a live isolated bridge in the actual browser document. Preserve same-document history routing, reject replaced documents.

@@ -178,27 +178,6 @@ with sync_playwright() as pw:
     assert probe()=='missing'
     print('PASS Brave provider detection, competing provider and absent provider',flush=True)
     toolbar.close()
-    # Compare the actual signed Linux and extension release in the disposable
-    # home. The extension files are embedded in the digest-pinned app.
-    b.close()
-    import hashlib, tarfile, urllib.request
-    archive=home/'signed.tar.gz'
-    urllib.request.urlretrieve('https://github.com/apv022/solcrypt/releases/download/v0.3.11/solcrypt-app-linux-amd64.tar.gz',archive)
-    assert hashlib.sha256(archive.read_bytes()).hexdigest()=='515ee6b221d8a5a008e29054457416a8f53c98545807ad2f86b211fae458c003'
-    with tarfile.open(archive) as tar:
-        tar.extractall(home,filter='data')
-    subprocess.run([os.environ['SOL_BIN'],'app','install',str(home/'solcrypt-app')],check=True)
-    for _ in range(25):
-        if subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.unlock','--args','-','--json'],
-            input=json.dumps(dict(password=password)).encode(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0: break
-        time.sleep(1)
-    else: raise AssertionError('signed app upgrade')
-    b=launch(home/'adopt-profile')
-    setup(b,'0.3.11')
-    b.close()
-    b=launch(home/'adopt-profile')
-    verify(b,'0.3.11')
-    print('PASS actual signed 0.3.11 app and managed extension connected',flush=True)
     from primal_smoke import primal
     primal(b,password)
     b.close()

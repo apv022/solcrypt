@@ -15,16 +15,15 @@ def primal(b,password):
     site=b.new_page()
     site.bring_to_front()
     site.on('pageerror',lambda err: print('Client load error', type(err).__name__,flush=True))
-    site.goto('https://primal.net/',wait_until='domcontentloaded')
-    site.wait_for_timeout(4700)
-    print('Primal UI',site.title()[:60], site.locator('body').inner_text()[:180],flush=True)
-    print('Provider',site.evaluate('typeof window.nostr?.getPublicKey'),flush=True)
-    site.get_by_text(re.compile(r'^log ?in$',re.I)).first.click()
-    site.get_by_text('Browser Extension', exact=True).first.click()
-    site.locator('body').wait_for()
+    site.on('framenavigated',lambda f:print('Site route',f.url.split('?')[0][:49],flush=True) if f==site.main_frame else None)
+    site.on('console',lambda m:print('Observed public key request',flush=True) if m.text=='fixture:public_key' else None)
+    site.add_init_script("""window.addEventListener('message',e=>{
+        if(e.source===window && e.data?.solcryptRequest && e.data.method==='get_public_key') console.log('fixture:public_key');
+    });""")
     start=time.monotonic()
-    with b.expect_page(timeout=12000) as handle:
-        site.get_by_text('Login Now',exact=True).click()
+    with b.expect_page(timeout=35000) as handle:
+        site.goto('https://primal.net/',wait_until='domcontentloaded')
+        print('Provider',site.evaluate('typeof window.nostr?.getPublicKey'),flush=True)
     page=handle.value
     page.wait_for_url('chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/popup/approval.html')
     page.locator('#allow:enabled').wait_for()
