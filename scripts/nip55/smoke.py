@@ -99,6 +99,7 @@ shell('input','swipe',640,y,100,y,400)
 click('^Identities$')
 click('^Nostr identity$')
 assert label(find('^npub1'))==npub
+public_hex=label(find('^[a-f0-9]{64}$'))
 find('^Copy hex$')
 click('^Copy npub$')
 shell('input','keyevent',4)
@@ -142,8 +143,6 @@ print('PASS separate Android package discovery, denial, login, browser rejection
 shell('settings','put','system','font_scale','1.0')
 shell('wm','density',200)
 time.sleep(2)
-import media_fixture
-media_fixture.seed(npub)
 shell('monkey','-p','com.vitorpamplona.amethyst','1')
 time.sleep(4)
 find('Login with SolCrypt',10)
@@ -167,6 +166,13 @@ def dismiss_prompts():
         if not deny: return
         tap(deny)
         time.sleep(1)
+dismiss_prompts()
+# Login saves fresh upload defaults. Seed after that save and restart.
+shell('am','force-stop','com.vitorpamplona.amethyst')
+import media_fixture
+media_fixture.seed(npub,public_hex)
+shell('monkey','-p','com.vitorpamplona.amethyst','1')
+time.sleep(5)
 dismiss_prompts()
 shell('am','start','-W','-a','android.intent.action.VIEW','-d','nostr:'+npub,'-p','com.vitorpamplona.amethyst')
 time.sleep(2)
@@ -196,7 +202,10 @@ find('Authorize a Blossom upload',10)
 scroll('Any Blossom server')
 scroll('SHA-256')
 approve()
-assert media_fixture.uploaded.wait(25), 'No authorized loopback upload'
+if not media_fixture.uploaded.wait(25):
+    errors=' '.join(label(n) for n in ui()).lower()
+    print('Upload failure categories', [x for x in ('sign','host','127.0.0.1','blossom.band','cleartext','timeout','connect','server','network','upload') if x in errors],flush=True)
+    raise AssertionError('No authorized loopback upload')
 scroll('127.0.0.1')
 print('PASS Amethyst accepted the local media descriptor',flush=True)
 # Keep local HTTP out of the public metadata policy. Use a reserved HTTPS

@@ -70,6 +70,7 @@ final class NostrBio {
     interface Result {
         void success(Runnable proof);
         void cancel();
+        void failed();
         void password();
     }
 
@@ -118,7 +119,8 @@ final class NostrBio {
                         if (code == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT ||
                                 code == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT ||
                                 code == BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE) result.password();
-                        else result.cancel();
+                        else if (code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED) result.cancel();
+                        else result.failed();
                     }
                 });
     }

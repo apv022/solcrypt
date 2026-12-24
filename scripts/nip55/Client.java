@@ -30,12 +30,16 @@ public class Client extends android.app.Activity {
     }
     @Override protected void onActivityResult(int code,int status,Intent data) {
         android.util.Log.i("SolCryptFixture", status == RESULT_OK ? "result delivered" : "cancelled result");
-        if (code!=step || status!=RESULT_OK || data==null || !lastId.equals(data.getStringExtra("id"))) throw new AssertionError("unexpected result");
+        if (code!=step || data==null || !lastId.equals(data.getStringExtra("id"))) throw new AssertionError("unexpected result");
         String mode = getIntent().getStringExtra("mode");
+        boolean failure = mode == null ? step>=2 && step<=4 :
+            "locked".equals(mode) || "expired".equals(mode) || "muted".equals(mode);
+        if (status!=(failure ? RESULT_CANCELED : RESULT_OK)) throw new AssertionError("wrong failure classification");
+        if (failure && data.hasExtra("rejected")) throw new AssertionError("false user rejection");
         if (mode != null) {
             if ("password".equals(mode)) {
                 if (data.hasExtra("event") || !data.getStringExtra("result").matches("[0-9a-f]{64}")) throw new AssertionError();
-            } else if (!data.getBooleanExtra("rejected",false) || data.hasExtra("result") || data.hasExtra("event")) {
+            } else if ((!failure && !data.getBooleanExtra("rejected",false)) || data.hasExtra("result") || data.hasExtra("event")) {
                 throw new AssertionError("unexpected disclosure");
             }
             android.util.Log.i("SolCryptFixture", "password".equals(mode) ? "verified public key" : "verified refusal");
@@ -53,7 +57,7 @@ public class Client extends android.app.Activity {
             if (!data.getStringExtra("event").contains("\"kind\":"+(step==5 ? 1 : 0))) throw new AssertionError();
             if (step==5) {step++; request(); return;}
             TextView t=new TextView(this);t.setText("NIP55 passed");setContentView(t);return;
-        } else if (!data.getBooleanExtra("rejected",false) || data.hasExtra("result") || data.hasExtra("event")) throw new AssertionError();
+        } else if ((!failure && !data.getBooleanExtra("rejected",false)) || data.hasExtra("result") || data.hasExtra("event")) throw new AssertionError();
         step++;
         request();
     }

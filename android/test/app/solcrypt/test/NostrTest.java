@@ -135,6 +135,14 @@ final class NostrTest {
                     Arrays.asList("x",pub),Arrays.asList("expiration","4600"))));
             T.check(Nostr.sign(s,pub,auth,1000).contains("24242"),"one file");
             Nostr.parse(auth.replace("upload","media"),pub,1000);
+            T.check(Nostr.failureReason(auth.replace("24242","27235"),pub,1000).contains("HTTP"),"HTTP diagnostic");
+            T.check(Nostr.failureReason(auth.replace("4600","1000"),pub,1000).contains("expired"),"expired upload");
+            T.check(Nostr.failureReason(auth.replace("size","bad"),pub,1000).contains("SHA-256"),"upload tags");
+            String reply = Json.write(Json.map("kind",1,"created_at",1000,"content","reply",
+                    "tags",Arrays.asList(Arrays.asList("e",noteId,"","reply",pub))));
+            Nostr.parse(reply,pub,1000);
+            T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(reply.replace("\"\"","null"),pub,1000),"null relay");
+            T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(reply.replace("reply","bad"),pub,1000),"bad marker");
             for (String bad : Arrays.asList(auth.replace(pub,""),auth.replace("152","0"),auth.replace("152","99999999"),
                     auth.replace("4600","4601"),auth.replace("4600","1000"),auth.replace("size","x"),
                     auth.replace("upload","get"),auth.replace("upload","list"),auth.replace("upload","delete"),

@@ -148,7 +148,18 @@ The Android signer and extension can pin one identity or deny
 one operation for ten minutes or until lock. Denials apply to all identities
 for that app or site and event kind. Reset choices under **Settings → Nostr**
 on Android or **Settings → Nostr → Review** on desktop. Each signature still
-requires your review and authentication. A pin restricts that operation to that identity. Login grants no extra permissions.
+requires your review and authentication. A pin restricts that operation to that identity. Login never authorizes signing.
+
+If a browser login times out while you type, choose **Share public key and
+allow login retries** in the approval window. That page may read the same
+public key up to six more times for one minute. Reloading the page or locking
+the vault ends access. Use the one-time option to decline repeats. Check the
+site itself for login success. SolCrypt can confirm only that it returned a key.
+
+For an Amethyst avatar or banner, choose a Blossom server and an image up to
+20 MiB, or paste an existing HTTPS image URL. Check the hash, size, server
+scope and expiry. SolCrypt refuses general HTTP authorization, including
+NIP-96 upload requests with no file digest.
 
 You can review replacement follow lists, public relay lists and reposts of
 signed text notes. Check the entire list before approving. Omitted entries

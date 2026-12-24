@@ -364,3 +364,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Separate local web Settings and extension-only controls. Provide the fixed developer-ID Options address, show which helper answers, and return to the Options verification screen after an explicit helper switch. Do not infer approval or make web pages able to switch helpers.
 - Compare delayed client login with a disposable isolated reference extension and production static resources only. Keep earlier release layout checks separate from new controls.
 - Exercise explicit short-lived login retries on a single document and independently check disposable Amethyst uploads on loopback.
+- Distinguish automatic signer failure from user denial. Exercise NIP-10 replies, installed browser retry limits and post-login loopback media preferences.

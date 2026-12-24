@@ -709,3 +709,31 @@ that ciphertext belongs to a conversation selected by the owner. Returning
 plaintext to the requesting page or an Android provider can expose private
 history. NIP-04 also lacks authenticated encryption. No message operations,
 payment authorizations or relay authentication are enabled here.
+
+### Delayed public login and signer failures
+
+Compared NIP-07 and NIP-55 (d391871), nos2x 014493f (public domain),
+Alby 91dba0a (MIT), Amber db6bce7 (MIT) and Primal 17de99f. No code copied.
+nos2x caches the resolved public key in the page. Alby checks sender and method
+before prompting or using a remembered permission. Amber distinguishes app,
+account, method and signing kind. Primal races public login against three
+seconds while the Nostr queue has a separate eight-second timer.
+
+Coalesce concurrent public reads only while unsettled. A separate explicit
+button authorizes up to six more disclosures of one identity within one minute.
+An in-memory extension receipt binds the active tab, HTTPS origin and document.
+The unlocked daemon checks the receipt, origin, identity, expiry, block, pin,
+request ID and budget on every retry. No password cache. Reset, revoke or lock
+invalidates the daemon permission. A same-origin script can exercise the grant
+in that document. Signatures never inherit this permission. Returning a key
+does not establish a successful login or relay connection.
+
+Amethyst v1.22.2 (2dda201) AndroidMediaUploader uses unscoped Blossom upload
+or media tokens, except for short scoped workspace uploads. The NIP-96 path
+requests HTTP POST authorization without a payload hash. Keep it disabled.
+AndroidLoggedInEffects ignores non-OK results. Quartz dispatches by request ID
+and interprets rejected=true as manual denial. Return only the ID to that
+client on automatic failure, with no signature, result or denial flag. Other
+clients receive a non-OK signer failure per NIP-55. User cancellation remains
+a correlated rejection. The AVD fixture is restricted to disposable CI, with
+a loopback exception for the test media endpoint only.

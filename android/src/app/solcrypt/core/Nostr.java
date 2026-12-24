@@ -302,6 +302,42 @@ public final class Nostr {
     }
 
     /** Validate before preview and again immediately before signing. */
+    // NIP-10 positional relay hint. Keep the placeholder in the hash.
+    private static boolean relayPlaceholder(List<Object> tag) {
+        if (!(tag.get(1) instanceof String) || !((String)tag.get(1)).matches("[a-f0-9]{64}")) return false;
+        if ("p".equals(tag.get(0))) return tag.size() == 3;
+        if (!"e".equals(tag.get(0))) return false;
+        return tag.size() == 3 || (tag.size() == 4 || tag.size() == 5 && tag.get(4) instanceof String &&
+                ((String)tag.get(4)).matches("[a-f0-9]{64}")) && Arrays.asList("root","reply","mention").contains(tag.get(3));
+    }
+
+    // Diagnose after refusal only. Never echo client text or relax the parser.
+    public static String failureReason(String raw, String key, long now) {
+        if (raw.length() > 16384 || raw.getBytes(StandardCharsets.UTF_8).length > 16384)
+            return "Event exceeds the 16 KiB review limit.";
+        try {
+            Map<String,Object> m = Json.obj(Json.parse(raw, true));
+            long kind = (Long)m.get("kind");
+            if (m.containsKey("pubkey") && !key.equals(m.get("pubkey"))) return "Event identity differs from the selected account.";
+            long created = (Long)m.get("created_at");
+            if (created < now - 300 || created > now + 30) return "Event time outside the approval window. Check the clock and retry.";
+            if (kind == 27235) return "HTTP authorization (27235) unsupported. Use Blossom or paste an HTTPS image URL.";
+            if (kind == 24242) {
+                try {
+                    long expires = Long.parseLong(uploadFields(Json.arr(m.get("tags"))).get("expiration"));
+                    if (expires <= now) return "Blossom upload expired. Select the image again.";
+                    if (expires <= created || expires > created + 3600) return "Blossom authorization must expire within one hour.";
+                    return "Invalid Blossom event ID, fields or content. Paste an HTTPS image URL instead.";
+                } catch (RuntimeException badTags) {
+                    return "Blossom requires one file up to 20 MiB, SHA-256, size and expiry. Check server tags or paste an HTTPS URL.";
+                }
+            }
+            if (kind == 0) return "Invalid public profile fields or tags. Use HTTPS image URLs.";
+            if (kind >= 0 && kind <= 65535) return "Cannot sign kind " + kind + ". Unsupported operation or invalid event fields.";
+        } catch (RuntimeException malformed) { /* fixed fallback */ }
+        return "Invalid Nostr event. No signature returned.";
+    }
+
     public static Map<String,Object> parse(String raw, String hex, long now) throws GeneralSecurityException {
         return parse(raw, hex, now, false);
     }
@@ -326,7 +362,13 @@ public final class Nostr {
         for (Object tag : tags) {
             List<Object> parts = Json.arr(tag);
             require(parts != null && !parts.isEmpty() && parts.size() <= 8);
-            for (Object part : parts) if (!follows || !"".equals(part)) visible(part, 512);
+            for (int i = 0; i < parts.size(); i++) {
+                Object part = parts.get(i);
+                if ("".equals(part) && (follows || i == 2 &&
+                        (Long.valueOf(1).equals(event.get("kind")) || Long.valueOf(7).equals(event.get("kind"))) &&
+                        relayPlaceholder(parts))) continue;
+                visible(part, 512);
+            }
         }
         if (follows || relays) publicList(tags, follows);
         if (repost) repost(tags, (String)event.get("content"),created);

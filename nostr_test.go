@@ -594,3 +594,14 @@ func TestLoginRetryDisclosure(t *testing.T) {
 	call(t, a, owner, map[string]string{"op": "revoke", "client": site, "password": pw})
 	refuse(req(proof))
 }
+
+func TestReplyPosition(t *testing.T) {
+	k := strings.Repeat("a", 64)
+	raw := `{"kind":1,"created_at":1000,"content":"reply","tags":[["e","` + k + `","","reply","` + k + `"]]}`
+	for _, x := range []string{raw, strings.Replace(raw, `""`, "null", 1), strings.Replace(raw, `,"reply",`, `,"bad",`, 1), strings.Replace(raw, k, "bad", 1)} {
+		n, e := parseNote(x, time.Unix(1000, 0))
+		if (e == nil) != (x == raw) || e == nil && n.Tags[0][2] != "" {
+			t.Fatal("reply placeholder")
+		}
+	}
+}

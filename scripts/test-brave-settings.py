@@ -301,6 +301,29 @@ with sync_playwright() as pw:
         input=json.dumps(dict(password=password)).encode(),check=True,stdout=subprocess.DEVNULL)
     print('PASS Brave locked diagnostic with generic site refusal',flush=True)
     public_actions(b,fixture,password,original_note)
+    fixture.bring_to_front()
+    fixture.wait_for_timeout(2800)
+    with b.expect_page() as opened:
+        fixture.evaluate('window.pair=Promise.all([nostr.getPublicKey(),nostr.getPublicKey()]); undefined')
+    login=opened.value
+    login.locator('#retry:visible').wait_for()
+    key=original_note['pubkey']
+    login.locator('input[type=radio][value="'+key+'"]').check()
+    login.wait_for_timeout(3800)
+    login.fill('#password',password)
+    login.click('#retry')
+    assert fixture.evaluate('window.pair')==[key,key]
+    fixture.bring_to_front()
+    assert fixture.evaluate('nostr.getPublicKey()')==key
+    assert last()=='retried'
+    fixture.reload()
+    fixture.wait_for_timeout(2800)
+    with b.expect_page() as opened:
+        fixture.evaluate('window.fresh=nostr.getPublicKey().catch(()=>null);undefined')
+    opened.value.locator('#allow:enabled').wait_for()
+    opened.value.click('#deny',no_wait_after=True)
+    assert fixture.evaluate('window.fresh') is None
+    print('PASS delayed public login, explicit repeat, navigation invalidation and denial',flush=True)
     def probe():
         expression="""(async()=>{
           const [tab]=await chrome.tabs.query({url:'https://signer.example.org/login'});

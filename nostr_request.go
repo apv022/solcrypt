@@ -84,13 +84,13 @@ func parseNote(raw string, now time.Time) (note, error) {
 		n.Kind != 3 && n.Kind != 10002 && n.Content == "" || len(n.Content) > 4096 || !visible(n.Content) || n.Pub != "" && keyName(n.Pub) == "" {
 		return note{}, denied
 	}
-	if n.Kind == 3 || n.Kind == 10002 {
+	if n.Kind == 3 || n.Kind == 10002 || n.Kind == 1 || n.Kind == 7 {
 		// Require explicit content and reject JSON nulls even in optional empty slots.
 		var exact struct {
 			Content *string
 			Tags    [][]*string
 		}
-		if json.Unmarshal([]byte(raw), &exact) != nil || exact.Content == nil || !publicListOK(n) {
+		if json.Unmarshal([]byte(raw), &exact) != nil || exact.Content == nil || (n.Kind == 3 || n.Kind == 10002) && !publicListOK(n) {
 			return note{}, denied
 		}
 		for _, t := range exact.Tags {
@@ -105,7 +105,14 @@ func parseNote(raw string, now time.Time) (note, error) {
 		if len(tag) == 0 || len(tag) > 8 || tag[0] == "" {
 			return note{}, denied
 		}
-		for _, s := range tag {
+		for i, s := range tag {
+			// NIP-10 positional relay hint. Keep the placeholder in the hash.
+			if i == 2 && s == "" && (n.Kind == 1 || n.Kind == 7) && keyName(tag[1]) != "" &&
+				(tag[0] == "p" && len(tag) == 3 || tag[0] == "e" && (len(tag) == 3 ||
+					(len(tag) == 4 || len(tag) == 5 && keyName(tag[4]) != "") &&
+						(tag[3] == "root" || tag[3] == "reply" || tag[3] == "mention"))) {
+				continue
+			}
 			if n.Kind != 3 && s == "" || len(s) > 512 || !visible(s) {
 				return note{}, denied
 			}

@@ -195,7 +195,10 @@ If the bridge is missing, check site access and reload after updating.
 The Nostr section shows the latest public-key and overall outcomes across tabs for ten
 minutes, including a locked vault, no matching identity, blocked site,
 loss of focus or expiry. If the answer was returned but the site timed
-out, start a new login. SolCrypt never reuses a previous approval.
+out, try login again on the same page. **Share public key and allow login
+retries** lets the same site in this document ask for the same key up to
+six more times within 60 seconds. No signature is reused. Reload or lock
+to stop retries. **Approve once** grants no repeats.
 
 For the Linux Brave or Chromium managed extension, paste the Options address
 from local Settings in a new tab, or right-click the SolCrypt toolbar icon

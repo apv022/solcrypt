@@ -115,8 +115,8 @@ public class NostrActivity extends BaseActivity {
                     try {
                         event = Nostr.parse(raw, current, System.currentTimeMillis()/1000, followup);
                         previous.clear();
-                    } catch (IllegalArgumentException rejected) {
-                        android.widget.Toast.makeText(this, "Unsupported or invalid event. Check the event kind, account and tags. For uploads you can paste an HTTPS image URL.", android.widget.Toast.LENGTH_LONG).show();
+                    } catch (RuntimeException rejected) {
+                        android.widget.Toast.makeText(this, Nostr.failureReason(raw, current, System.currentTimeMillis()/1000), android.widget.Toast.LENGTH_LONG).show();
                         throw rejected;
                     }
                 }
@@ -263,7 +263,7 @@ public class NostrActivity extends BaseActivity {
                 col.addView(passwordActions, Ui.matchWrap(this, 8));
             }
             Button deny = Ui.flat(this, "Cancel");
-            deny.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { reject(); } });
+            deny.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { decline(); } });
             action(col, deny);
             if (!creating) {
                 button(passwordActions, "Block this app with password", null, true);
@@ -275,11 +275,16 @@ public class NostrActivity extends BaseActivity {
                                 && SystemClock.elapsedRealtime() < deadline && repo.vault() != null)
                             session.choices.remember(client, scope, null, SystemClock.elapsedRealtime());
                     }
-                    reject();
+                    decline();
                 }});
                 action(col, mute);
             }
-            timer.postDelayed(new Runnable() { public void run() { reject(); } }, 60000);
+            timer.postDelayed(new Runnable() { public void run() {
+                if (!isFinishing() && !isDestroyed()) {
+                    android.widget.Toast.makeText(NostrActivity.this, "Approval expired. Request again in the app.", android.widget.Toast.LENGTH_LONG).show();
+                    reject();
+                }
+            } }, 60000);
         } catch (Exception | LinkageError e) { reject(); }
     }
 
@@ -358,7 +363,8 @@ public class NostrActivity extends BaseActivity {
                     }, 2000);
                     finishPrompt();
                 }
-                public void cancel() { if (pending == signal) reject(); }
+                public void failed() { if (pending == signal) reject(); }
+                public void cancel() { if (pending == signal) decline(); }
                 public void password() {
                     if (pending != signal) return;
                     cancelPrompt();
@@ -440,7 +446,7 @@ public class NostrActivity extends BaseActivity {
                 if (choiceGeneration != session.choices.generation() || !client.equals(caller()) || Nostr.blocked(repo.vault(), client)) throw new SecurityException();
                 if (block) {
                     repo.commit(Collections.singletonList(Nostr.block(repo.vault(), client)));
-                    reject();
+                    decline();
                     return;
                 }
                 if (pinned != null && !pinned.equals(key) || !repo.vault().nostrKeys().contains(key)) throw new SecurityException();
@@ -466,10 +472,18 @@ public class NostrActivity extends BaseActivity {
         } catch (Exception | LinkageError e) { reject(); }
     }
 
-    private void reject() {
+    private void decline() { finishRequest(true); }
+    private void reject() { finishRequest(false); }
+
+    private void finishRequest(boolean userDenied) {
         cancelPrompt();
         if (!isFinishing() && !isDestroyed()) {
-            setResult(RESULT_OK, new Intent().putExtra("rejected", true).putExtra("id", id));
+            Intent response = new Intent().putExtra("id", id);
+            // Amethyst 1.22.2 ignores non-OK activity results. Quartz dispatches
+            // an ID without a signature as ReceivedButCouldNotPerform.
+            boolean quartz = client != null && client.startsWith("android:com.vitorpamplona.amethyst:");
+            if (userDenied) response.putExtra("rejected", true);
+            setResult(userDenied || quartz ? RESULT_OK : RESULT_CANCELED, response);
             finish();
         }
     }
@@ -481,6 +495,6 @@ public class NostrActivity extends BaseActivity {
 
     @Override boolean touchOnResume() { return creating; }
     @Override void backToMain() { reject(); }
-    @Override public void onBackPressed() { reject(); }
+    @Override public void onBackPressed() { decline(); }
     @Override protected void onDestroy() { cancelPrompt(); timer.removeCallbacksAndMessages(null); super.onDestroy(); }
 }

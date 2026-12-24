@@ -6,7 +6,7 @@ import (
 )
 
 // Rules are local to one unlocked session. An explicit identity pin narrows
-// the choices on subsequent requests. There is no automatic positive decision.
+// the choices on subsequent requests. A separate receipt permits limited public key reads only.
 type signerRule struct {
 	receipt                  string
 	remaining                int

@@ -36,9 +36,13 @@ def login(b,password,guest):
     site.bring_to_front()
     site.on('pageerror',lambda err: print('Client load error', type(err).__name__,flush=True))
     site.on('framenavigated',lambda f:print('Site route',f.url.split('?')[0][:49],flush=True) if f==site.main_frame else None)
-    site.on('console',lambda m:print('Observed public key request',flush=True) if m.text=='fixture:public_key' else None)
+    site.on('console',lambda m:print('Observed public key request',flush=True) if m.text=='fixture:public_key' else print(m.text,flush=True) if re.fullmatch('fixture:kind [0-9]{1,5}',m.text) else None)
     site.add_init_script("""window.addEventListener('message',e=>{
         if(e.source===window && e.data?.solcryptRequest && e.data.method==='get_public_key') console.log('fixture:public_key');
+        if(e.source===window && e.data?.solcryptRequest && e.data.method==='sign_event') {
+            const kind=JSON.parse(e.data.event).kind;
+            if(Number.isInteger(kind)) console.log('fixture:kind '+kind);
+        }
     });""")
     if guest:
         site.goto('https://primal.net/',wait_until='domcontentloaded')
