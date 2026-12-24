@@ -75,6 +75,15 @@ public class MainActivity extends BaseActivity {
         super.onResume();
         repo.startSync();
         render(false);
+        websites();
+    }
+
+    /** Listens again for websites the person signed in to, and shows what they are waiting for. */
+    private void websites() {
+        if (repo.vault() == null) return;
+        Remote remote = Remote.get(this);
+        remote.resume();
+        if (remote.count() > 0) startActivity(new Intent(this, RemoteActivity.class));
     }
 
     @Override
@@ -172,7 +181,7 @@ public class MainActivity extends BaseActivity {
 
     private View unlockView(boolean setup) {
         return UnlockView.build(this, setup, new UnlockView.Done() {
-            public void unlocked() { render(true); }
+            public void unlocked() { render(true); websites(); }
         });
     }
 

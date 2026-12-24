@@ -157,6 +157,14 @@ public class SettingsActivity extends BaseActivity {
         for (final String hex : v.nostrKeys()) {
             NostrIdentityActivity.controls(this, nostr, hex);
         }
+        final int sites = Remote.get(this).sessions().size();
+        if (sites > 0) {
+            Button websites = Ui.flat(this, sites == 1 ? "1 connected website" : sites + " connected websites");
+            websites.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View b) { startActivity(new Intent(SettingsActivity.this, RemoteActivity.class)); }
+            });
+            nostr.addView(websites);
+        }
         final app.solcrypt.core.Session current = repo.session();
         for (app.solcrypt.core.SignerChoices.Choice rule : current.choices.all(android.os.SystemClock.elapsedRealtime())) {
             nostr.addView(Ui.text(this, rule.client + "\n" + rule.operation + "\n" +

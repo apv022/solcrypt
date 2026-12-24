@@ -78,7 +78,7 @@ public final class Nostr {
         }
     }
 
-    private static MapOp wrap(Session session, byte[] vk, byte[] secret) throws GeneralSecurityException {
+    static MapOp wrap(Session session, byte[] vk, byte[] secret) throws GeneralSecurityException {
         byte[] pub = pub(secret);
         byte[] nonce = Crypto.random(12);
         byte[] blob = Crypto.seal(vk, nonce, secret, "solcrypt/nostr/v1/" + Crypto.hex(pub));

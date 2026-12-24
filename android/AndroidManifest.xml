@@ -6,6 +6,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.solcrypt">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <!-- Website sign-in: stay connected while the browser is in front, and say when something needs an answer. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Android 11+ package visibility: without this, Sol is invisible to us and CONNECT fails as
          if Sol were not installed. -->
@@ -79,6 +83,22 @@
                 <data android:scheme="nostrsigner" />
             </intent-filter>
         </activity>
+        <!-- Website sign-in (NIP-46). Browsers may open this one: the link only leads to a question,
+             and the website is then known by its key, not by who opened the screen. -->
+        <activity android:name=".RemoteActivity" android:exported="true" android:launchMode="singleTask" android:excludeFromRecents="true"
+            android:taskAffinity="" android:allowTaskReparenting="false" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nostrconnect" />
+            </intent-filter>
+        </activity>
+        <service android:name=".RemoteService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Receives signing requests from a website the person signed in to, while their browser is in front." />
+        </service>
         <activity android:name=".ItemActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation" />
         <activity android:name=".EditActivity" android:exported="false" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation" />

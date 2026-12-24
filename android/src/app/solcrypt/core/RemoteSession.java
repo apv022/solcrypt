@@ -165,6 +165,22 @@ public final class RemoteSession {
         }
     }
 
+    /**
+     * The same answer as a new event. A browser that was asleep behind SolCrypt may have missed
+     * the first one, relays don't keep these, and they may drop an exact repeat. A site that did
+     * hear it ignores this one, since nothing is waiting under that id any more.
+     */
+    public synchronized String again(String sent, long now) throws GeneralSecurityException {
+        if (ended(now)) return null;
+        Map<String, Object> e = Json.obj(Json.arr(Json.parse(sent)).get(1));
+        byte[] key = Nip44.key(secret, client);
+        try {
+            return answer(Json.obj(Json.parse(Nip44.decrypt(Json.str(e, "content", ""), key))), now);
+        } finally {
+            Crypto.wipe(key);
+        }
+    }
+
     private String result(String id, Object result, long now) throws GeneralSecurityException { return answer(Json.map("id", id, "result", result), now); }
 
     private String error(String id, String why, long now) throws GeneralSecurityException { return answer(Json.map("id", id, "result", "", "error", why), now); }
