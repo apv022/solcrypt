@@ -342,3 +342,7 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Test both automatic sign-in and the guest Get Started → Advanced login options path. A reload at the same address must cancel.
 - Exercise Brave loading-only history notifications and a delayed first-visit decision during the /home transition.
 - Verified both production Primal login paths with only HTTPS static assets in Brave job 159109232014. Keep external pages out of routine CI. Preserve the public-key result across immediate rate-limited signing attempts.
+
+### Signer permissions
+- Separate password fallback from enabled biometric approvals. Correlate even locked rejections by valid request ID. Exercise installed Amethyst and the fixture without password controls.
+- Compare Amber db6bce79 intent permission lookup and expiry. Keep client and key scopes exact. Never bypass fresh authentication, preapprove a permissions extra, or change vault format.

@@ -37,10 +37,12 @@ def password():
     shell('input','text','DisposableOnly56')
     shell('input','keyevent',111)
 def approve():
-    tap(scroll('^Approve once with biometrics$'))
+    button=scroll('^Approve once with biometrics$')
+    assert not any(n['class']=='android.widget.EditText' or label(n)=='Approve once with password' for n in ui())
+    tap(button)
     find('SolCrypt . Approve once')
     finger()
-    print('PASS separate native fingerprint prompt',flush=True)
+    print('PASS fresh native fingerprint with no password input',flush=True)
 def finger(number=1):
     subprocess.run(['adb','emu','finger','touch',str(number)],check=True,stdout=subprocess.DEVNULL,timeout=5)
     time.sleep(.4)

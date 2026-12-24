@@ -145,6 +145,15 @@ public class SettingsActivity extends BaseActivity {
             }
         });
         nostr.addView(restore);
+        if (!v.nostrKeys().isEmpty()) {
+            final String first = v.nostrKeys().iterator().next();
+            Button approvals = Ui.flat(this, "Nostr approvals and biometrics");
+            approvals.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View b) { startActivity(new Intent(SettingsActivity.this, NostrIdentityActivity.class).putExtra("key", first)); }
+            });
+            nostr.addView(approvals);
+            nostr.addView(Ui.text(this, "Vault unlock and Nostr approvals are separate settings.", 14, R.color.text2));
+        }
         for (final String hex : v.nostrKeys()) {
             NostrIdentityActivity.controls(this, nostr, hex);
         }

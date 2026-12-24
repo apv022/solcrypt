@@ -5,7 +5,7 @@ import android.net.Uri;
 import android.widget.TextView;
 
 public class Client extends android.app.Activity {
-    String key;
+    String key, lastId;
     int step;
     @Override public void onCreate(android.os.Bundle b) {
         super.onCreate(b);
@@ -24,11 +24,13 @@ public class Client extends android.app.Activity {
         i.putExtra("type",step >= 4 ? "sign_event" : step == 3 ? "nip44_decrypt" : "get_public_key");
         if (step == 2) i.addCategory(Intent.CATEGORY_BROWSABLE);
         if (step >= 4) i.putExtra("current_user",key);
+        i.putExtra("id","probe-"+getTaskId()+"-"+android.os.SystemClock.elapsedRealtime()+"-"+step);
+        lastId=i.getStringExtra("id");
         startActivityForResult(i,step);
     }
     @Override protected void onActivityResult(int code,int status,Intent data) {
         android.util.Log.i("SolCryptFixture", status == RESULT_OK ? "result delivered" : "cancelled result");
-        if (code!=step || status!=RESULT_OK || data==null) throw new AssertionError("unexpected result");
+        if (code!=step || status!=RESULT_OK || data==null || !lastId.equals(data.getStringExtra("id"))) throw new AssertionError("unexpected result");
         String mode = getIntent().getStringExtra("mode");
         if (mode != null) {
             if ("password".equals(mode)) {
