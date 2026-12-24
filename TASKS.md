@@ -368,3 +368,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Test profile and client tags from Primal, reopened managed Brave, and a disposable local relay with verified avatar readback via an HTTPS fixture alias.
 - Support one explicit unlocked approval per ordinary request in Android and verified Linux managed extensions. Preserve biometric opt-in and password mode, verify per-ticket proof, lock/revoke/expiry and fresh user consent.
 - Verify local bundle integrity, separate destructive confirmation and test popup denial on target close.
+- Test Primal through the visible composer and repeat login with Approve once.

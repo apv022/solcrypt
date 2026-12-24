@@ -90,23 +90,25 @@ def login(b,password,guest):
     fresh.locator('#allow:enabled').wait_for()
     assert fresh.inner_text('#origin')=='https://primal.net' and 'get_public_key' in fresh.inner_text('#method')
     fresh.locator('input[value="'+key+'"]').check()
-    fresh.wait_for_timeout(4600)
+    # No typing or extra delay on a normal fresh login.
     assert fresh.is_hidden('#password')
-    fresh.click('#retry')
+    fresh.click('#allow')
     site.wait_for_timeout(4500)
     assert visible_account()
     print('PASS Primal rendered same identity after fresh-document review',flush=True)
     site.bring_to_front()
     editor=site.locator('textarea[id$="new_note_text_area"]:visible').first
     if not editor.count(): site.get_by_text('New Note',exact=True).first.click(timeout=5000)
-    editor.click()
+    placeholder=site.get_by_text('Say something on nostr...',exact=True).first
+    if placeholder.is_visible(): placeholder.click()
+    else: editor.click()
     editor.fill('SolCrypt offline composer fixture')
     site.evaluate("""window.addEventListener('message', e=>{
         const r=e.data?.result;
         if(e.source===window && e.data?.solcryptAnswer && r?.kind===1 && r.content==='SolCrypt offline composer fixture' && r.pubkey===localStorage.pubkey && r.sig?.length===128)window.fixtureSigned=true;
     })""")
     with b.expect_page(timeout=12000) as opened:
-        site.get_by_text('Post',exact=True).last.click()
+        site.get_by_role('button',name='Post',exact=True).last.click(timeout=6000)
     review=opened.value
     review.locator('#allow:enabled').wait_for()
     assert review.inner_text('#origin')=='https://primal.net' and 'SolCrypt offline composer fixture' in review.inner_text('#event')

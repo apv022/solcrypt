@@ -99,7 +99,13 @@ def verify_event(e,key):
 
 def serve_relay(public_hex):
     from websockets.sync.server import serve
+    from websockets.exceptions import ConnectionClosedError
     def handle(ws):
+        try: session(ws)
+        except ConnectionClosedError:
+            # The fixture force-stops the Android client before lock tests.
+            if not profile.is_set(): raise
+    def session(ws):
         global metadata
         for message in ws:
             request=json.loads(message)
