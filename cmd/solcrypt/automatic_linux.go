@@ -111,3 +111,25 @@ func refreshInstalled() {
 		_ = refreshManaged(root, v, f)
 	}
 }
+
+// Read only public build details from the same fixed, private folder.
+func managedStatus() string {
+	home, e := os.UserHomeDir()
+	if e != nil || !secureDir(home) {
+		return ""
+	}
+	root := filepath.Join(home, managed)
+	info, e := os.Lstat(root)
+	if e != nil || !private(info, true) || !secureDir(root) {
+		return ""
+	}
+	r, h, e := inspect(filepath.Join(root, "current"))
+	if e != nil || !number.MatchString(r.Version) {
+		return "invalid"
+	}
+	mode := "off"
+	if opted(root, h) {
+		mode = "on"
+	}
+	return r.Version + " " + mode
+}

@@ -39,6 +39,9 @@ func (a *App) issueDesktopTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if check {
+		if a.cfg.ManagedStatus != nil {
+			w.Header().Set("X-SolCrypt-Folder", a.cfg.ManagedStatus())
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

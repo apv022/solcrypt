@@ -408,6 +408,23 @@ function updateBrowserGuide() {
   document.querySelector('[data-s=desktop]').disabled = !localDesktop() || browser === 'chrome';
   $('desktop-status').textContent = !localDesktop() ? 'Open the local SolCrypt app on your Linux browser desktop. Remote setup is unavailable.' :
     browser === 'chrome' ? 'Use your approved Chrome distribution.' : 'Use this installed SolCrypt version. Your browser settings stay in your profile.';
+  const box = $('desktop-auto'), output = $('desktop-status');
+  box.disabled = !localDesktop() || browser === 'chrome';
+  if (!box.disabled) {
+    const alive = session.guard(), initial = output.textContent;
+    let changed = false;
+    box.onchange = () => { changed = true; };
+    fetch('/desktop-ticket', {method:'POST', mode:'same-origin', credentials:'omit', redirect:'error',
+      cache:'no-store', headers:{'X-SolCrypt-Desktop':'check'}}).then(r=>{
+      if (!alive() || !box.isConnected || changed || output.textContent !== initial || browser !== $('ext-browser').value) return;
+      const info = r.headers.get('X-SolCrypt-Folder');
+      if (info === 'invalid') output.textContent = 'Managed folder validation failed. Existing files were preserved.';
+      const m = /^(\d+\.\d+\.\d+) (on|off)$/.exec(info || '');
+      if (!m) return;
+      box.checked = m[2] === 'on';
+      output.textContent = 'Managed folder ' + m[1] + ' on disk. Automatic refresh ' + m[2] + '. Check the active version in Extension options.';
+    }).catch(()=>{});
+  }
   const build = $('helper-build');
   if (build.dataset.version) build.textContent = 'GOWORK=off go build -buildvcs=false -trimpath -ldflags "-s -w -X main.version=' + build.dataset.version + '" -o solcrypt-native . && ./solcrypt-native register ' + browser;
   $('ext-page').textContent = browser === 'brave' ? 'brave://extensions' : 'chrome://extensions';

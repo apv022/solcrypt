@@ -35,7 +35,7 @@ def prompts(browser,site,password,expected=None):
     p=ask('nostr.getPublicKey()')
     assert p.locator('input[type=radio]:checked').input_value()==key
     assert not p.is_checked('#remember')
-    p.click('#deny')
+    p.click('#deny',no_wait_after=True)
     assert site.evaluate('window.resultKey') is None
     site.bring_to_front()
     site.wait_for_timeout(2800)

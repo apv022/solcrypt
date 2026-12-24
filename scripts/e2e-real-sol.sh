@@ -65,6 +65,12 @@ if [[ -n "${UPDATE_CHROME:-}" ]]; then
     (cd "$T/next" && sed -i 's/"version": "0.3.0"/"version": "0.3.1"/' app.json extension/manifest.json &&
         make -s package >/dev/null && cp build/solcrypt-app/solcrypt "$T/next-app")
     channel_app "$T/next/build/solcrypt-app" "$T/channel-next"
+    # Exercise the last signed three-file channel layout with a pre-signer registration.
+    curl -fsSL --retry 3 https://github.com/apv022/solcrypt/releases/download/v0.3.12/solcrypt-app-linux-amd64.tar.gz -o "$T/base.tar.gz"
+    echo "4c7fb16da3b43420ab841ca75fb314c8634be29915602088487f526ae3c665cf  $T/base.tar.gz" | sha256sum -c -
+    tar -xzf "$T/base.tar.gz" -C "$T" solcrypt-app/solcrypt solcrypt-app/app.json solcrypt-app/icon.svg
+    (cd "$T/next" && sed -i 's/"version": "0.3.1"/"version": "0.3.13"/' app.json extension/manifest.json && make -s package >/dev/null)
+    channel_app "$T/next/build/solcrypt-app" "$T/after-base"
 fi
 
 echo "== two devices of one person (A on :$PA, B on :$PB)"

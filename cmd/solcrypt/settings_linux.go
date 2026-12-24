@@ -19,6 +19,7 @@ import (
 func init() {
 	prepare = prepareDesktop
 	refreshExtension = refreshInstalled
+	folderStatus = managedStatus
 	dialogAvailable = func() bool { return dialogPath() != "" }
 }
 

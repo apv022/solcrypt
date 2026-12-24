@@ -33,7 +33,7 @@ def setup(browser, version, deny=False, legacy=False):
     ui.locator('[data-view="settings"]').first.click()
     button = ui.locator('[data-s=desktop]')
     assert button.is_enabled()
-    ui.check('#desktop-auto')
+    if version!='0.3.12': ui.check('#desktop-auto')
     button.evaluate('b=>b.click()')
     assert not ui.locator('.dlg-form').count()
     if deny:
@@ -123,12 +123,14 @@ with sync_playwright() as pw:
     load(manager,managed)
     verify(b,'0.3.0')
     print('PASS Brave same-ID adoption and storage',flush=True)
-    subprocess.run([os.environ['SOL_BIN'],'app','install',sys.argv[2]],check=True)
-    for _ in range(25):
-        if subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.unlock','--args','-','--json'],
-            input=json.dumps(dict(password=password)).encode(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0: break
-        time.sleep(1)
-    else: raise AssertionError('app upgrade')
+    def upgrade(folder):
+        subprocess.run([os.environ['SOL_BIN'],'app','install',str(folder)],check=True)
+        for _ in range(25):
+            if subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.unlock','--args','-','--json'],
+                input=json.dumps(dict(password=password)).encode(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0: break
+            time.sleep(1)
+        else: raise AssertionError('app upgrade')
+    upgrade(sys.argv[2])
     assert json.loads((managed/'manifest.json').read_text())['version']=='0.3.1'
     activate=b.new_page()
     activate.goto(extension)
@@ -138,6 +140,13 @@ with sync_playwright() as pw:
     manager.wait_for_timeout(1800)
     verify(b,'0.3.1')
     print('PASS opted-in folder advanced before opening Settings and activated from Options',flush=True)
+    upgrade(home.parent/'solcrypt-app')
+    setup(b,'0.3.12')
+    manager.bring_to_front()
+    manager.locator('extensions-item').filter(has_text='SolCrypt').locator('#dev-reload-button').click()
+    manager.wait_for_timeout(1500)
+    verify(b,'0.3.12')
+    print('PASS installed digest-pinned signed v0.3.12 and managed folder',flush=True)
     # A real pre-Nostr helper can ping and fetch status. Leave the old
     # standalone registration and binary in place throughout repair.
     import hashlib,tarfile,io
@@ -151,12 +160,13 @@ with sync_playwright() as pw:
     registration=profile/'NativeMessagingHosts/app.solcrypt.native.json'
     original=registration.read_bytes().replace(str(home/'.config/solcrypt/solcrypt-native').encode(),str(old_host).encode())
     registration.write_bytes(original)
-    setup(b,'0.3.1',legacy=True)
+    upgrade(home.parent/'after-base')
+    setup(b,'0.3.13',legacy=True)
     assert registration.read_bytes()==original
     manager.bring_to_front()
     manager.locator('extensions-item').filter(has_text='SolCrypt').locator('#dev-reload-button').click()
     manager.wait_for_timeout(1500)
-    verify(b,'0.3.1')
+    verify(b,'0.3.13')
     print('PASS Brave Settings update and browser reload',flush=True)
     from nip07_fixture import prompts
     fixture=b.new_page()
@@ -168,12 +178,12 @@ with sync_playwright() as pw:
     opts.goto(extension)
     opts.click('#test')
     opts.locator('#dot.ok').wait_for()
-    assert '0.3.6' in opts.inner_text('#f-host')
+    assert opts.inner_text('#f-host')=='solcrypt-native dev'  # digest-pinned 0.3.6 shipped this version label
     opts.locator('#last-request').filter(has_text='helper refused').wait_for()
     print('PASS connected legacy helper reproduced missing approval',flush=True)
     opts.click('#channel')
     manager.wait_for_timeout(2000)
-    verify(b,'0.3.1')
+    verify(b,'0.3.13')
     assert registration.read_bytes()==original
     fixture.reload()
     prompts(b,fixture,password)

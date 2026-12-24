@@ -68,6 +68,8 @@ type Config struct {
 	// The callback must recheck the unlock generation after prompting.
 	Desktop         func(context.Context, string, func() bool) (string, error)
 	DialogAvailable func() bool
+	// ManagedStatus returns only the local on-disk version and update preference.
+	ManagedStatus func() string
 	// Listener is where the UI and actions are served; nil means sol.Serve (SOL_APP_LISTEN).
 	Listener net.Listener
 	// Clock overrides the time source (tests).

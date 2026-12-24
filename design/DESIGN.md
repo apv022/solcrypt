@@ -655,3 +655,31 @@ trust mode, background provider, relay authority or decryption. Login permission
 advisory only. Public article publication can supersede the same identifier. Reactions
 require one event and author reference. Comments support event roots and parents.
 NIP-46 and legacy callers retain the previous kind limits.
+
+
+### Signed Linux helper migration and automatic refresh
+
+An exact, standard single-ID SolCrypt manifest pointing at another standalone
+solcrypt-native binary may coexist with app.solcrypt.channel. Setup verifies the
+same local configuration, never executes the old target and leaves its files
+intact. A trusted Options click verifies the managed receipt against the update
+host and pings the new alias for an exact version before selecting the parallel
+host. No fallback sends a failed request or a password to another host.
+
+With neither KDialog nor Zenity the signed app opens a script-free local review
+using the system xdg-open. Only the local owner can read the temporary 0600
+document in its private directory. The decision requires its random one-use
+token and an explicit document navigation to the exact loopback listener.
+The token is absent from arguments and URLs. The listener and file expire with
+the operation. The browser, OS account, desktop handlers and local extensions
+with file access must be trustworthy. A page must never request a password here.
+
+The unchecked automatic refresh choice is part of the existing local owner
+and password gate and appears in the independent desktop prompt. Consent binds
+to a digest of the current private receipt. Only a daemon-launched installed
+Linux app with the expected alias may advance this folder at startup. It verifies
+the embedded version, hash and extension ID, the original tree and enrollment,
+and uses the same locked exchange and retained rollback copy. No browser
+registration changes at startup. Rollback breaks the enrollment chain. The
+trust root remains Sol's signed installation. The local bundle hash alone
+cannot authenticate a publisher. Activation remains under browser control.
