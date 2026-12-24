@@ -35,6 +35,17 @@ def setup(browser, version, deny=False):
     assert button.is_enabled()
     button.evaluate('b=>b.click()')
     assert not ui.locator('.dlg-form').count()
+    if deny:
+        ui.route('**/desktop-ticket',lambda route: route.fulfill(status=503))
+        button.click()
+        button.locator('xpath=self::*[not(@disabled)]').wait_for()
+        assert 'Install KDialog' in ui.inner_text('#desktop-status') and not ui.locator('.dlg-form').count()
+        ui.unroute('**/desktop-ticket')
+        button.click()
+        ui.fill('.dlg-form input[name=p1]','incorrect fixture')
+        ui.click('.dlg-form button[type=submit]')
+        ui.locator('[data-s=desktop]:enabled').wait_for()
+        assert 'Check your master password' in ui.inner_text('#desktop-status')
     button.click()
     ui.fill('.dlg-form input[name=p1]',password)
     ui.click('.dlg-form button[type=submit]')
@@ -44,16 +55,21 @@ def setup(browser, version, deny=False):
         print(ui.inner_text('#desktop-status'),flush=True)
         raise
     time.sleep(.6)
-    keys=['Escape'] if deny else ['Right','Return']
+    keys=['Escape'] if deny else ['Down','space','Return']
     subprocess.run(['xdotool','windowfocus',win,'key',*keys],check=True)
     ui.locator('[data-s=desktop]:enabled').wait_for()
     print('Settings',ui.inner_text('#desktop-status'),flush=True)
     if deny:
+        assert 'Desktop confirmation' in ui.inner_text('#desktop-status')
         assert not managed.exists() and not (profile/'NativeMessagingHosts/app.solcrypt.native.json').exists()
     else:
         assert ui.inner_text('#desktop-path')==str(managed)
         assert json.loads((managed/'manifest.json').read_text())['version']==version
-        assert (profile/'NativeMessagingHosts/app.solcrypt.native.json').exists()
+        manifest=json.loads((profile/'NativeMessagingHosts/app.solcrypt.native.json').read_text())
+        alias=home/'.config/solcrypt/solcrypt-native'
+        assert manifest['path']==str(alias)
+        assert alias.is_symlink() and alias.resolve()==Path(os.environ['SOL_DIR'])/'apps/solcrypt/solcrypt'
+        assert not (alias.resolve().parent/'solcrypt-native').exists()
     ui.close()
 
 def load(manager, folder):
@@ -118,5 +134,10 @@ with sync_playwright() as pw:
     manager.wait_for_timeout(1500)
     verify(b,'0.3.1')
     print('PASS Brave Settings update and browser reload',flush=True)
+    from nip07_fixture import prompts
+    fixture=b.new_page()
+    fixture.route('https://signer.example.org/**',lambda route: route.fulfill(content_type='text/html',body='<title>Local fixture</title>'))
+    fixture.goto('https://signer.example.org/login')
+    prompts(b,fixture,password)
     b.close()
 wm.terminate()

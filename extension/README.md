@@ -163,3 +163,16 @@ On Arch, use an isolated OS account, disposable Brave profile and test Sol vault
 4. Confirm browser-rollback and reload. Try a changed file in a disposable copy
    and confirm refusal. Verify a policy-managed browser cannot be enrolled
    against its policy. Do not enable developer mode where prohibited.
+
+### Signing in to a Nostr site
+
+Unlock the local SolCrypt vault, open the HTTPS site in a regular browser
+window and select browser extension login. Check the exact origin in the
+SolCrypt window, choose your public identity, enter your vault password
+there and press **Approve once**. Never enter it on the site. Closing the
+window denies the request. Only a public key, a kind 0 profile or a kind 1
+note can be approved here. Each decision expires within a minute. Sites may
+give up sooner. Primal web source 17de99fb races login against three seconds
+and retries, with an eight-second timeout on its signer call. If no window
+appears, verify the native connection, check for competing providers and
+refresh the site after reloading the extension.

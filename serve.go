@@ -25,6 +25,7 @@ func (a *App) buildHandler() http.Handler {
 	act.Handle("solcrypt.desktop_extension", a.desktopExtension)
 	mux.HandleFunc("POST /desktop-ticket", a.issueDesktopTicket)
 	act.Handle("solcrypt.nostr", a.nostrOwner)
+	act.Handle("solcrypt.nostr_decision", a.nostrDecision)
 	act.Handle("solcrypt.nostr_request", a.nostrRequest)
 	if miss := act.Missing(); len(miss) > 0 {
 		panic("solcrypt: actions without a handler: " + strings.Join(miss, ", "))

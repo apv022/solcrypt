@@ -457,8 +457,8 @@ using vk and AAD "solcrypt/nostr/v1/" plus lowercase hex pubkey. Blocks use s.nb
 by unpadded base64url SHA-256 of the full client identifier. Blocks have no automatic expiry
 or unblocking action in this build. Revoke again on an independently restored vault.
 
-- NIP-07 uses window.nostr.getPublicKey and signEvent. Open Settings → Nostr → Review
-  for each operation. A pending request expires in 60 seconds. An OS administrator can
+- NIP-07 uses window.nostr.getPublicKey and signEvent. The installed extension opens a focused
+  review window. Legacy clients use Settings → Nostr → Review. A pending request expires in 60 seconds. An OS administrator can
   invoke the native request action directly with arbitrary claimed metadata. Browser origin
   attribution relies on a trustworthy local host, browser and extension. No signer API
   can establish the human intent of scripts on an XSS-compromised origin.
@@ -569,3 +569,60 @@ signer index. Android reads the same encrypted settings through Vault.nostrKeys.
 These rows have no item ID, edit, trash, history, autofill or generic export route.
 The dedicated detail uses the existing passphrase-protected backup flow. Lock
 clears list state and closes the detail. No raw private key or nsec copy action.
+
+The signed Linux app-only channel does not install a sibling helper. In this layout
+Settings registers a fixed owner-private alias under ~/.config/solcrypt to the
+installed executable after consent. Only this exact invocation and fixed extension
+origin dispatch the existing allowlisted native host. The direct app path continues
+to serve the distinct update protocol. Reject changed links. No code is downloaded,
+compiled or copied into the vault, and the alias tracks installed app upgrades.
+
+### Per-request Android presence
+
+The private identity detail offers a device and keyring scoped opt-in independent
+of biometric unlock. Password reauthentication precedes Keystore key generation.
+API 30+ only. An HMAC key requires strong authentication on each use, with
+invalidation on enrollment. It never wraps vault data. Each approval button
+creates a new operation over a random challenge and the reviewed client, request,
+selected public key, keyring, session epoch and deadline. The matching CryptoObject
+must complete the operation. No proof or password is saved. System UI may return
+focus slightly after success. Only that same resumed screen can consume the result
+once, within two seconds and the original minute. Recheck session, lock, caller,
+block and key membership. Pause during approval, obscured input, replacement,
+cancellation or expiry drops the operation. Lockout or invalidation requires
+password authentication. The independent kind 10011 review is still mandatory.
+The optional lud16 profile field accepts a conservative ASCII mailbox and DNS
+name. Do not resolve it, pay it or interpret it as wallet authority.
+
+Desktop preflight checks only fixed system dialog executables behind the existing
+local owner gate. It issues no ticket. Recheck availability when issuing a ticket.
+KDialog requires choosing Approve once and OK. Zenity defaults to cancellation.
+Only predefined failure stages cross the desktop boundary.
+
+### Browser signing window
+
+For an active HTTPS top frame, the background sends a popup request through
+the existing native channel. The same replay, payload, session, blocking and
+single-pending checks run before a window opens. Only the trusted background
+receives the random one-use token. A separate solcrypt.nostr_decision action
+accepts only approve with password or deny for that ticket and device. The
+general owner action stays off the native host. A fixed extension page binds
+its port to the new tab and window, displays the validated operation and
+candidate identities, and sends a decision only on explicit user interaction.
+Close, timeout, navigation and port loss discard results. Cooldowns are kept
+in browser session storage. Neither website messages nor generic extension
+RPC may select the privileged decision action. Legacy clients can still use
+the original blocking request with manual review.
+
+### Android photo authorization
+
+Amethyst v1.22.2 (7b03c76f) NewUserMetadataViewModel calls
+uploadToDefaultServerWithMetadata. AndroidMediaUploader selects upload or
+media. BlossomUploader signs before sending. The ordinary path intentionally
+omits server scope. SolCrypt displays the risk of reuse on arbitrary servers,
+the SHA-256 of the original, size, expiry, operation and client description.
+An upload is a separate authorization from profile replacement. Kind 24242
+requires one digest, one positive size up to 20 MiB and a lifetime up to one
+hour. Reject extra capabilities, duplicate tags, mirroring without size, and
+generic HTTP authentication. The signer has no copy of the media to inspect.
+No upstream code was copied into these changes.

@@ -18,19 +18,55 @@ def find(pattern,tries=5):
         for n in nodes:
             if re.search(pattern,label(n),re.I): return n
         time.sleep(.4)
-    print('Controls',[(n['class'].split('.')[-1],label(n)[:55]) for n in nodes if label(n) and len(label(n))<56 and not n.get('password')=='true'][:18])
+    print('Controls',[(n['class'].split('.')[-1],label(n)[:55]) for n in nodes if label(n) and len(label(n))<56 and not re.search(r'npub|nprofile|[0-9a-f]{12}',label(n),re.I) and not n.get('password')=='true'][:18])
     raise AssertionError(pattern)
 def tap(n):
     x,y,a,b=map(int,re.findall(r'\d+',n['bounds']))
     shell('input','tap',(x+a)//2,(y+b)//2)
 def click(s): tap(find(s))
+def scroll(pattern,up=False):
+    for _ in range(7):
+        for n in ui():
+            if re.search(pattern,label(n),re.I):
+                _,y,_,b=map(int,re.findall(r'\d+',n['bounds']))
+                if b-y>12: return n
+        shell('input','swipe',360,400 if up else 1100,360,1100 if up else 400,380)
+    raise AssertionError(pattern)
 def password():
     tap(next(x for x in ui() if x['class']=='android.widget.EditText'))
     shell('input','text','DisposableOnly56')
     shell('input','keyevent',111)
 def approve():
-    password()
-    click('Approve once')
+    tap(scroll('^Approve once with biometrics$'))
+    find('SolCrypt . Approve once')
+    finger()
+    print('PASS separate native fingerprint prompt',flush=True)
+def finger(number=1):
+    subprocess.run(['adb','emu','finger','touch',str(number)],check=True,stdout=subprocess.DEVNULL,timeout=5)
+    time.sleep(.4)
+    subprocess.run(['adb','emu','finger','remove'],check=True,stdout=subprocess.DEVNULL,timeout=5)
+    time.sleep(.5)
+
+def enroll(number):
+    shell('am','start','-W','-a','android.settings.FINGERPRINT_ENROLL' if number==1 else 'android.settings.FINGERPRINT_SETTINGS')
+    for _ in range(18):
+        nodes=ui()
+        words=[label(n) for n in nodes if label(n) and n.get('password')!='true']
+        print('Enrollment screen', [x[:35] for x in words if not re.search(r'\d',x)][:5],flush=True)
+        if any(n.get('password')=='true' for n in nodes) or any('PIN' in x for x in words):
+            shell('input','text','438592')
+            shell('input','keyevent',66)
+        elif any(re.search(r'^Done$|Fingerprint added',x,re.I) for x in words):
+            shell('input','keyevent',3)
+            return
+        elif any(re.fullmatch(r'I agree|Next|More|Get started|Agree|Start|Add fingerprint|Add another fingerprint',x,re.I) for x in words):
+            tap(next(n for n in nodes if re.fullmatch(r'I agree|Next|More|Get started|Agree|Start|Add fingerprint|Add another fingerprint',label(n),re.I)))
+        else:
+            finger(number)
+        time.sleep(.5)
+    raise AssertionError('No fingerprint enrollment')
+assert 'success' in shell('locksettings','set-pin','438592').lower() or shell('locksettings','verify','--old','438592')
+enroll(1)
 shell('am','start','-W','-n','app.solcrypt/.MainActivity')
 find('Unlock')
 password()
@@ -71,18 +107,36 @@ find('nostr-.*json')
 shell('input','keyevent',4)
 find('^Copy npub$')
 print('PASS Android identity creation, lock, filter, detail, npub paste and backup picker',flush=True)
+scroll('Vault master password')
+password()
+tap(scroll('^Enable biometric approvals$'))
+find('Public identity')
+scroll('^Disable biometric approvals$')
+print('PASS password-enrolled separate biometric approval',flush=True)
+shell('wm','density',320)
+shell('settings','put','system','font_scale','1.3')
+time.sleep(2)
 shell('am','start','-W','-n','test.nip55/.Client')
 find('Share a public key')
+tap(scroll('^Approve once with biometrics$'))
+find('SolCrypt . Approve once')
 click('^Cancel$')
 find('Share a public key')
 approve()
 find('Sign one public text note')
+scroll('Disposable note')
+tap(scroll('Show raw event'))
+find('Hide raw event')
+tap(scroll('Hide raw event'))
 approve()
 find('Replace your public profile')
-find('name = "demo"')
+scroll('name = "demo"')
 approve()
 find('NIP55 passed')
 print('PASS separate Android package discovery, denial, login, browser rejection, unsupported, malformed, kind 1 and profile',flush=True)
+shell('settings','put','system','font_scale','1.0')
+shell('wm','density',200)
+time.sleep(2)
 shell('monkey','-p','com.vitorpamplona.amethyst','1')
 time.sleep(4)
 find('Login with SolCrypt',10)
@@ -116,13 +170,88 @@ tap(next(n for n in ui() if n['class']=='android.widget.EditText'))
 shell('input','text','offlinefixture')
 shell('input','keyevent',111)
 find('offlinefixture')
+# The unmodified release APK uses its HTTPS default server. The UID is
+# firewalled. Exercise its actual image picker and authorization offline.
+subprocess.run(['adb','push','../../extension/icons/icon-128.png','/sdcard/Pictures/fixture.png'],check=True)
+shell('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Pictures/fixture.png')
+time.sleep(2)
+tap(scroll('^Upload Image$'))
+time.sleep(2)
+photo=find('Photo taken|Photo,|fixture.png|^Photo$')
+tap(photo)
+time.sleep(1)
+for n in ui():
+    if re.fullmatch('Add|Done|Select',label(n),re.I):
+        tap(n)
+        break
+find('Drag the corners|^Reset$')
+click('^Save$')
+find('Authorize a Blossom upload',10)
+scroll('Any Blossom server')
+scroll('SHA-256')
+approve()
+# Public media hosts are deliberately unreachable. Finish the profile with
+# a reserved HTTPS test URL, not a public upload or a fabricated success.
+find('Failed to upload media',30)
+click('^Close$')
+print('PASS offline Amethyst photo picker and Blossom prompt, network blocked',flush=True)
+tap(scroll('Avatar URL'))
+shell('input','text','https://example.org/avatar.png')
+shell('input','keyevent',111)
+find('example.org/avatar.png')
 click('^Save$')
 find('Replace your public profile',10)
 find('android:com.vitorpamplona.amethyst:')
-find('name = "offlinefixture"')
+scroll('name = "offlinefixture"')
+scroll('picture = "https://example.org/avatar.png"')
 approve()
 find('Publish an empty external identity list')
 approve()
 time.sleep(3)
 assert find('offlinefixture')['package']=='com.vitorpamplona.amethyst'
 print('PASS Amethyst offline profile edit, kind 0 review and local readback')
+
+# Keep the external app's asynchronous dialogs out of subsequent lock tests.
+shell('am','force-stop','com.vitorpamplona.amethyst')
+def attempt(mode):
+    # A fresh explicit task prevents restoring the launch intent of the
+    # earlier suite when returning from the OS biometric dialog.
+    shell('am','force-stop','test.nip55')
+    shell('logcat','-c')
+    shell('am','start','-W','-f','0x10008000','-n','test.nip55/.Client','--es','mode',mode)
+    assert 'probe started' in shell('logcat','-d','-s','SolCryptFixture:I')
+
+def report(success=False):
+    time.sleep(1)
+    logs=shell('logcat','-d','-s','SolCryptFixture:I')
+    print('Probe steps',re.findall('probe started|result delivered|cancelled result|verified refusal|verified public key',logs),flush=True)
+    assert ('verified public key' if success else 'verified refusal') in logs
+
+attempt('expired')
+find('Share a public key')
+tap(scroll('^Approve once with biometrics$'))
+find('SolCrypt . Approve once')
+time.sleep(61)
+finger()
+report()
+print('PASS late fingerprint returns no key or event',flush=True)
+
+# Enroll a second virtual finger. The previous per-use key must be unusable.
+enroll(2)
+attempt('password')
+find('Share a public key')
+tap(scroll('^Approve once with biometrics$'))
+time.sleep(1)
+assert not any(re.search('SolCrypt . Approve once|Approve once with biometrics',label(n),re.I) for n in ui())
+scroll('Vault master password',up=True)
+password()
+tap(scroll('^Approve once with password$'))
+report(True)
+print('PASS enrollment change invalidated signer and required password',flush=True)
+
+shell('am','start','-W','-n','app.solcrypt/.MainActivity','--activity-clear-top')
+click('^Lock$')
+find('^Unlock$')
+attempt('locked')
+report()
+print('PASS locked vault rejects without disclosure',flush=True)

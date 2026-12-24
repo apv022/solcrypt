@@ -1,4 +1,4 @@
-package main
+package nativehost
 
 import (
 	"bytes"
@@ -150,7 +150,7 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 // run runs `sol do <action> --args - --json` with args on stdin. Arguments never go on the
 // command line: other users can read a process's argv, and passwords are arguments here.
 func (s *solRunner) run(ctx context.Context, action string, args []byte) (json.RawMessage, *hostError) {
-	if action == "solcrypt.nostr_request" {
+	if action == "solcrypt.nostr_request" || action == "solcrypt.nostr_decision" {
 		for _, key := range []string{"SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "SOL_API", "SOL_APP_TOKEN", "SOL_TOKEN"} {
 			if s.cfg.env(key) != "" {
 				return nil, errf("forbidden", "local session required")

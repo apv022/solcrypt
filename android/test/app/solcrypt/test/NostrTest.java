@@ -64,7 +64,7 @@ final class NostrTest {
             T.check(!signed.equals(Nostr.sign(s, pub, note, 1000)), "fresh signing randomness");
             T.throwsA(IllegalArgumentException.class, () -> Nostr.backup(s, pub, "🌿🌿🌿🌿🌿🌿"), "short Unicode passphrase");
             String profile = Json.write(Json.map("name","demo","about","A public bio","display_name","Demo",
-                "picture","https://example.org/avatar","banner","https://example.org/banner","nip05","demo@example.org"));
+                "picture","https://example.org/avatar","banner","https://example.org/banner","nip05","demo@example.org","lud16","test.pay@example.org"));
             List<List<String>> tags = Arrays.asList(Arrays.asList("name","demo"));
             String body = Json.write(Json.map("kind",0,"created_at",1000,"content",profile,"tags",tags));
             Map<String,Object> signedProfile = Json.obj(Json.parse(Nostr.sign(s,pub,body,1000)));
@@ -76,9 +76,20 @@ final class NostrTest {
             verifier.update(digest,0,32);
             T.check(verifier.verifySignature(Crypto.unhex((String)signedProfile.get("sig"))),"signed metadata");
             for (String bad : Arrays.asList("{}", "{\"name\":1}", "{\"name\":\"a\",\"name\":\"b\"}",
-                    "{\"wallet\":\"test\"}", "{\"picture\":\"javascript:alert(1)\"}", "{\"picture\":\"https://-bad.example.org/\"}", "{\"nip05\":\"bad\"}")) {
+                    "{\"wallet\":\"test\"}", "{\"picture\":\"javascript:alert(1)\"}", "{\"picture\":\"https://-bad.example.org/\"}", "{\"nip05\":\"bad\"}", "{\"lud16\": \"a@-bad.org\"}", "{\"lud16\": \"x@host\"}", "{\"lud16\": \"a..b@example.org\"}", "{\"lud16\": \"x@example.org/pay\"}", "{\"lud16\": \"x@example.org:443\"}", "{\"lud16\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.org\"}", "{\"lud16\": \"x@127.0.0.1\"}", "{\"lud16\": \"a@@example.org\"}")) {
                 String malformed = Json.write(Json.map("kind",0,"created_at",1000,"content",bad,"tags",Collections.emptyList()));
                 T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(malformed,pub,1000),"unsafe metadata");
+            }
+            String auth = Json.write(Json.map("kind",24242,"created_at",1000,"content","Upload fixture",
+                "tags",Arrays.asList(Arrays.asList("t","upload"),Arrays.asList("size","152"),
+                    Arrays.asList("x",pub),Arrays.asList("expiration","4600"))));
+            T.check(Nostr.sign(s,pub,auth,1000).contains("24242"),"one file");
+            Nostr.parse(auth.replace("upload","media"),pub,1000);
+            for (String bad : Arrays.asList(auth.replace(pub,""),auth.replace("152","0"),auth.replace("152","99999999"),
+                    auth.replace("4600","4601"),auth.replace("4600","1000"),auth.replace("size","x"),
+                    auth.replace("upload","get"),auth.replace("upload","list"),auth.replace("upload","delete"),
+                    auth.replace("24242","27235"),auth.replace("size","wallet"))) {
+                T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(bad,pub,1000),"invalid upload");
             }
             String empty = Json.write(Json.map("kind",10011,"created_at",1000,"content","","tags",Collections.emptyList()));
             T.throwsA(IllegalArgumentException.class, () -> Nostr.sign(s,pub,empty,1000),"standalone identity list");

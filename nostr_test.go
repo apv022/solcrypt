@@ -299,11 +299,11 @@ func TestBIP340SharedSigningVectors(t *testing.T) {
 	}
 }
 
-const profileFixture = `{"name":"demo","display_name":"Demo","about":"A public bio","picture":"https://example.org/avatar","banner":"https://example.org/banner","nip05":"demo@example.org"}`
+const profileFixture = `{"name":"demo","display_name":"Demo","about":"A public bio","picture":"https://example.org/avatar","banner":"https://example.org/banner","nip05":"demo@example.org","lud16":"test.pay@example.org"}`
 
 func TestMetadataPolicy(t *testing.T) {
 	now := time.Unix(1000, 0)
-	for _, content := range []string{`{}`, `{"name":null}`, `{"name":123}`, `{"name":"a","name":"b"}`, `{"wallet":"x"}`, `{"picture":"javascript:bad"}`, `{"picture":"https://-bad.example.org/"}`, `{"nip05":"bad"}`, `{"about":"\u202emasked"}`, `{"name":"` + strings.Repeat("x", 129) + `"}`} {
+	for _, content := range []string{`{}`, `{"name":null}`, `{"name":123}`, `{"name":"a","name":"b"}`, `{"wallet":"x"}`, `{"picture":"javascript:bad"}`, `{"picture":"https://-bad.example.org/"}`, `{"nip05":"bad"}`, `{"lud16": "a@-bad.org"}`, `{"lud16": "x@host"}`, `{"lud16": "a..b@example.org"}`, `{"lud16": "x@example.org/pay"}`, `{"lud16": "x@example.org:443"}`, `{"lud16": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.org"}`, `{"lud16": "x@127.0.0.1"}`, `{"lud16": "a@@example.org"}`, `{"about":"\u202emasked"}`, `{"name":"` + strings.Repeat("x", 129) + `"}`} {
 		raw, _ := json.Marshal(note{Kind: 0, Content: content, Created: 1000, Tags: [][]string{}})
 		if _, err := parseNote(string(raw), now); err == nil {
 			t.Fatal("unsafe profile")
@@ -338,6 +338,55 @@ func TestOwnerIdentityList(t *testing.T) {
 		}
 		if raw(a, owner, args, opts{peer: true}).code == 200 {
 			t.Fatal("peer enumeration")
+		}
+	}
+}
+
+func TestExtensionPrompt(t *testing.T) {
+	e := newEnv(t)
+	a := e.a1
+	pub := createTestIdentity(t, a)
+	const decision = "solcrypt.nostr_decision"
+	for _, op := range []string{"deny", "wrong", "timeout", "lock", "approve", "revoke"} {
+		in := map[string]any{"origin": site, "id": vault.RandomHex(16), "method": "get_public_key", "popup": true}
+		review := call(t, a, requester, in).obj(t)
+		token := review["Pending"].(map[string]any)["Token"].(string)
+		if call(t, a, owner, map[string]string{"op": "review"}).obj(t)["Pending"] != nil {
+			t.Fatal("cross-surface prompt")
+		}
+		args := map[string]string{"op": "approve", "token": token, "password": pw, "key": pub}
+		if raw(a, owner, args, opts{}).code == 200 || raw(a, decision, args, opts{dry: true}).code == 200 || raw(a, requester, in, opts{}).code == 200 {
+			t.Fatal("confused approval")
+		}
+		for _, bad := range []string{"create", "backup", "restore", "review", "revoke", "bunker"} {
+			if raw(a, decision, map[string]string{"op": bad, "token": token, "password": pw, "key": pub}, opts{}).code == 200 {
+				t.Fatal(bad)
+			}
+		}
+		switch op {
+		case "deny":
+			call(t, a, decision, map[string]string{"op": "deny", "token": token})
+		case "wrong":
+			args["password"] = "bad"
+			if raw(a, decision, args, opts{}).code == 200 {
+				t.Fatal("password")
+			}
+			call(t, a, decision, map[string]string{"op": "deny", "token": token})
+		case "timeout":
+			e.clk.advance(requestTTL)
+		case "lock":
+			a.lock()
+			call(t, a, "solcrypt.unlock", map[string]string{"password": pw})
+		case "approve":
+			var got string
+			if json.Unmarshal(call(t, a, decision, args).body, &got) != nil || got != pub {
+				t.Fatal("key mismatch")
+			}
+		case "revoke":
+			call(t, a, owner, map[string]string{"op": "revoke", "password": pw, "client": site})
+		}
+		if raw(a, decision, args, opts{}).code == 200 || raw(a, requester, in, opts{}).code == 200 {
+			t.Fatal("stale prompt")
 		}
 	}
 }

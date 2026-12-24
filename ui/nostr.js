@@ -6,7 +6,7 @@ export const nostrPanel = () => html`
   <div class="group">
     <div class="opt"><span class="opt-text">Signing identities
       <small>Use a separate encrypted backup for each identity. Vault exports exclude them.
-      Open Review within 60 seconds of a site request.</small></span>
+      The current browser extension opens a separate SolCrypt approval window. For a bunker or older extension, open Review within 60 seconds.</small></span>
       <button data-n="review">Review</button></div>
     <div class="opt"><button data-n="create">Create Nostr identity</button>
       <button data-n="restore">Restore backup</button>
@@ -112,6 +112,7 @@ async function run(op, { key, client, token }, file) {
       <strong>${p.Client}</strong><p>${p.Method} · one request only</p>
       ${p.Event?.kind === 0 ? html`<strong>Replace your public profile</strong>
         <p>Omitted fields may disappear. Links and NIP-05 are unverified.</p>
+        ${JSON.parse(p.Event.content).lud16 ? html`<p>Public Lightning address (lud16). Unverified. No payment is authorized.</p>` : ''}
         <pre dir="ltr">${JSON.stringify(JSON.parse(p.Event.content), null, 2)}</pre>` : ''}
       <pre dir="ltr">${JSON.stringify(p.Event, null, 2)}</pre>
       <button data-n="deny" data-token="${p.Token}">Deny</button>

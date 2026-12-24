@@ -315,3 +315,21 @@ Existing backup pickers remain user-directed. No stored passphrase or folder acc
   pre-existing and synced identities. Keep npub and hex copy plus per-key encrypted
   backup. Never treat signer records as ordinary items or offer raw nsec export.
   Cover unlock, search, lock, desktop backup and Android picker in disposable tests.
+
+### App-only Linux channel and Android approval follow-up
+
+The signed 0.3.10 channel contains the app, manifest and icon only. The standalone
+native host in the full archive is outside the app folder. Test this exact layout
+on both disposable daemons. Share the existing allowlisted host implementation
+with the installed signed app, retaining separate entry paths for vault and updater.
+- Exercise real Android enrollment on the disposable emulator using only a test PIN and virtual sensor.
+- Require fresh, vault-specific Keystore approval after explicit review. Exercise native prompt cancellation, large text, raw preview, matching key and consecutive Amethyst events.
+- Keep the signer and enrollment paths compatible with both D8 and the lambda-free toolchain.
+- Check dialog availability before reauthentication and report fixed setup stages. Accept bounded lud16 public profile metadata only, without resolution or payments.
+- Test timeout, new fingerprint invalidation, password fallback and locked refusal with the external Android client.
+- Review narrow Amethyst Blossom upload and media tokens. Deny missing hash, size or expiry and warn about unscoped use.
+- Bind NIP-07 popup review to one browser tab and one validated server ticket. Cover actual installed Chromium and Brave, close, denial, signature, replay and revoke.
+- Exercise real Amethyst photo picker with the public app icon and network isolation. Extend browser mocks with native window lifecycle events.
+- Block untrusted overlays on supported Android windows and document the popup and file-specific authorization boundaries.
+- Keep the real Amethyst release offline. Confirm network failure, use a reserved avatar URL and check its exact profile review.
+- Validate denial payloads at the external client callback even if another activity takes foreground after system authentication.

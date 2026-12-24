@@ -1,4 +1,4 @@
-package main
+package nativehost
 
 import (
 	"bytes"
@@ -26,17 +26,18 @@ const (
 // extension"), with how long each may take. unlock is slow on purpose: PBKDF2 at 600 000 rounds
 // and, after repeated failures, the vault's own back-off of up to 60 s.
 var allowedActions = map[string]time.Duration{
-	"solcrypt.nostr_request": 65 * time.Second,
-	"solcrypt.status":        15 * time.Second,
-	"solcrypt.unlock":        90 * time.Second,
-	"solcrypt.lock":          15 * time.Second,
-	"solcrypt.match":         20 * time.Second,
-	"solcrypt.fill":          20 * time.Second,
-	"solcrypt.save_login":    20 * time.Second,
-	"solcrypt.generate":      15 * time.Second,
-	"solcrypt.totp":          15 * time.Second,
-	"solcrypt.list":          20 * time.Second,
-	"solcrypt.get":           20 * time.Second,
+	"solcrypt.nostr_decision": 60 * time.Second,
+	"solcrypt.nostr_request":  65 * time.Second,
+	"solcrypt.status":         15 * time.Second,
+	"solcrypt.unlock":         90 * time.Second,
+	"solcrypt.lock":           15 * time.Second,
+	"solcrypt.match":          20 * time.Second,
+	"solcrypt.fill":           20 * time.Second,
+	"solcrypt.save_login":     20 * time.Second,
+	"solcrypt.generate":       15 * time.Second,
+	"solcrypt.totp":           15 * time.Second,
+	"solcrypt.list":           20 * time.Second,
+	"solcrypt.get":            20 * time.Second,
 }
 
 // pingAction is answered by the host itself (no sol involved): the options page uses it to tell

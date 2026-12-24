@@ -35,7 +35,7 @@ function answer(action, args) {
 const messages = event(), alarm = event();
 globalThis.chrome = {
   runtime: {
-    id: 'solcrypt', getURL: (p) => EXT + p, onMessage: messages, onInstalled: event(), lastError: null,
+    id: 'solcrypt', getURL: (p) => EXT + p, onMessage: messages, onConnect:event(), onInstalled: event(), lastError: null,
     connectNative() {
       const onMessage = event();
       return {
@@ -44,7 +44,9 @@ globalThis.chrome = {
       };
     },
   },
+  windows: { get: async () => ({focused:true}) },
   tabs: {
+    onUpdated: event(),
     onRemoved: event(), get: async (id) => ({ id, url: tabUrl }), query: async () => [],
     sendMessage: async (tab, m, { frameId }) => { sent.push({ tab, frameId, m }); return toFrame(m, frameId); },
   },
@@ -61,7 +63,7 @@ await import('../background.js');
 
 const reset = () => { vault.length = sent.length = 0; toFrame = () => ({}); };
 const send = (m, sender) => new Promise((done) => messages.fire(m, { id: 'solcrypt', ...sender }, done));
-const frame = (url, more = {}) => ({ tab: { id: 7, url: tabUrl }, frameId: 0, url, origin: new URL(url).origin, ...more });
+const frame = (url, more = {}) => ({ tab: { id: 7, active:true, url: tabUrl }, frameId: 0, url, origin: new URL(url).origin, ...more });
 const popup = { url: EXT + 'popup/popup.html' };
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
@@ -149,6 +151,7 @@ test('NIP-07 accepts only a browser-bound top HTTPS origin and two methods', asy
   }
   assert.equal(vault.length, 0);
   assert.equal((await send(request, frame(tabUrl))).ok, true);
+  assert.equal(vault[0].args.popup, true);
   assert.equal(vault[0].args.origin, 'https://bank.com');
   assert.equal(vault[0].action, 'solcrypt.nostr_request');
 });

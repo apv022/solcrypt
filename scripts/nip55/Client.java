@@ -12,6 +12,7 @@ public class Client extends android.app.Activity {
         Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse("nostrsigner:"));
         if (getPackageManager().queryIntentActivities(view, 0).stream().noneMatch(
                 x -> "app.solcrypt".equals(x.activityInfo.packageName))) throw new AssertionError("hidden");
+        android.util.Log.i("SolCryptFixture", getIntent().hasExtra("mode") ? "probe started" : "suite started");
         request();
     }
     void request() {
@@ -26,17 +27,31 @@ public class Client extends android.app.Activity {
         startActivityForResult(i,step);
     }
     @Override protected void onActivityResult(int code,int status,Intent data) {
+        android.util.Log.i("SolCryptFixture", status == RESULT_OK ? "result delivered" : "cancelled result");
         if (code!=step || status!=RESULT_OK || data==null) throw new AssertionError("unexpected result");
+        String mode = getIntent().getStringExtra("mode");
+        if (mode != null) {
+            if ("password".equals(mode)) {
+                if (data.hasExtra("event") || !data.getStringExtra("result").matches("[0-9a-f]{64}")) throw new AssertionError();
+            } else if (!data.getBooleanExtra("rejected",false) || data.hasExtra("result") || data.hasExtra("event")) {
+                throw new AssertionError("unexpected disclosure");
+            }
+            android.util.Log.i("SolCryptFixture", "password".equals(mode) ? "verified public key" : "verified refusal");
+            TextView report = new TextView(this);
+            report.setText(mode + " passed");
+            setContentView(report);
+            return;
+        }
         if (step==1) {
             key=data.getStringExtra("result");
             if (!key.matches("[0-9a-f]{64}") || !"app.solcrypt".equals(data.getStringExtra("package"))) throw new AssertionError();
         } else if (step>=5) {
             String sig=data.getStringExtra("result");
-            if (!sig.matches("[0-9a-f]{128}") || !data.getStringExtra("event").contains(sig)) throw new AssertionError();
+            if (!data.getStringExtra("event").contains(key) || !sig.matches("[0-9a-f]{128}") || !data.getStringExtra("event").contains(sig)) throw new AssertionError();
             if (!data.getStringExtra("event").contains("\"kind\":"+(step==5 ? 1 : 0))) throw new AssertionError();
             if (step==5) {step++; request(); return;}
             TextView t=new TextView(this);t.setText("NIP55 passed");setContentView(t);return;
-        } else if (!data.getBooleanExtra("rejected",false) || data.hasExtra("result")) throw new AssertionError();
+        } else if (!data.getBooleanExtra("rejected",false) || data.hasExtra("result") || data.hasExtra("event")) throw new AssertionError();
         step++;
         request();
     }

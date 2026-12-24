@@ -126,7 +126,7 @@ with sync_playwright() as pw:
     assert 'No change' in p.inner_text('#update-status')
     p.bring_to_front()
     check(p,'offers 0.3.1')
-    answer(p,['Right','Return'])
+    answer(p,['Down','space','Return'])
     manager.wait_for_timeout(1200)
     print('After approval',manager.locator('extensions-item').all_inner_texts(),flush=True)
     assert json.loads((ext/'manifest.json').read_text())['version']=='0.3.1'
@@ -137,16 +137,8 @@ with sync_playwright() as pw:
     site=browser.new_page()
     site.goto('https://github.com/login')
     site.wait_for_function("!!window.nostr")
-    site.evaluate("window.resultKey = window.nostr.getPublicKey(); undefined")
-    for _ in range(30):
-        pending=owner('review')['Pending']
-        if pending:
-            break
-        time.sleep(.2)
-    assert pending and pending['Client']=='https://github.com'
-    key=owner('create')['Hex']
-    owner('approve',token=pending['Token'],key=key)
-    assert site.evaluate('window.resultKey')==key
+    from nip07_fixture import prompts
+    prompts(browser,site,'e2e master password 2',owner('create')['Hex'])
     result=observe(p, """(async id => {
       const tab=(await chrome.tabs.query({url:'https://github.com/login'}))[0];
       return chrome.runtime.sendMessage({type:'ext.fillTab',tabId:tab.id,id});

@@ -1,6 +1,7 @@
 package solcrypt
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"embed"
@@ -23,7 +24,7 @@ var extensionFS embed.FS
 // The optional fallback contains just the helper sources. No executables
 // from the server filesystem, install scripts, or network dependencies.
 //
-//go:embed cmd/solcrypt-native/host.go cmd/solcrypt-native/install.go cmd/solcrypt-native/main.go cmd/solcrypt-native/register.go cmd/solcrypt-native/sol.go
+//go:embed internal/nativehost/host.go internal/nativehost/install.go internal/nativehost/main.go internal/nativehost/register.go internal/nativehost/sol.go
 var helperFS embed.FS
 
 type extensionDownload struct {
@@ -82,7 +83,7 @@ func (a *App) browserExtension(_ context.Context, c sol.Call) (any, error) {
 	if !in.Helper {
 		return result, nil
 	}
-	src, err := fs.Sub(helperFS, "cmd/solcrypt-native")
+	src, err := fs.Sub(helperFS, "internal/nativehost")
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +91,7 @@ func (a *App) browserExtension(_ context.Context, c sol.Call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := browserzip.WithHeader(src, files, "go.mod", []byte("module solcrypt-native\n\ngo 1.27.5\n"))
+	data, err := browserzip.WithHeader(helperSource{src}, files, "go.mod", []byte("module solcrypt-native\n\ngo 1.27.5\n"))
 	if err != nil {
 		return nil, err
 	}
@@ -106,4 +107,20 @@ func DesktopExtension() (string, string, []byte, error) {
 	}
 	b, err := base64.StdEncoding.DecodeString(d.Data)
 	return d.Version, d.SHA256, b, err
+}
+
+// Preserve the standalone, dependency-free source download after extracting
+// the shared host package. The CLI wrapper normally supplies the build version.
+type helperSource struct{ fs.FS }
+
+func (h helperSource) ReadFile(name string) ([]byte, error) {
+	b, err := fs.ReadFile(h.FS, name)
+	if err != nil {
+		return nil, err
+	}
+	b = bytes.Replace(b, []byte("package nativehost"), []byte("package main"), 1)
+	if name == "main.go" {
+		b = append(b, []byte("\nfunc main() { Main(version) }\n")...)
+	}
+	return b, nil
 }

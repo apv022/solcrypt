@@ -74,12 +74,37 @@ func readKey(st *vault.State, vk []byte, pub string) (*btcec.PrivateKey, error) 
 	return k, nil
 }
 
-type ownerInput struct{ Op, Password, Passphrase, Backup, Key, Token, Client string }
+type ownerInput struct {
+	Op, Password, Passphrase, Backup, Key, Token, Client string
+	popup                                                bool
+}
 
 func (a *App) nostrOwner(ctx context.Context, c sol.Call) (any, error) {
+	return a.ownerOperation(ctx, c, false)
+}
+
+// Only a decision for the matching browser ticket, never general signer management.
+func (a *App) nostrDecision(ctx context.Context, c sol.Call) (any, error) {
+	return a.ownerOperation(ctx, c, true)
+}
+
+func (a *App) ownerOperation(ctx context.Context, c sol.Call, popup bool) (any, error) {
 	var in ownerInput
 	if !a.localHuman(c) || len(c.Args) > 16384 || c.Decode(&in) != nil {
 		return nil, denied
+	}
+	if popup {
+		if in.Op != "approve" && in.Op != "deny" {
+			return nil, denied
+		}
+		a.mu.Lock()
+		p := a.signer.pending
+		match := p != nil && p.popup && p.Token == in.Token
+		a.mu.Unlock()
+		if !match {
+			return nil, denied
+		}
+		in.popup = true
 	}
 	if err := a.fresh(ctx); err != nil {
 		return nil, denied
@@ -102,7 +127,7 @@ func (a *App) nostrOwner(ctx context.Context, c sol.Call) (any, error) {
 	if in.Op == "deny" {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		if a.st != st || a.signer.pending == nil || a.signer.pending.Token != in.Token {
+		if a.st != st || a.signer.pending == nil || a.signer.pending.popup != popup || a.signer.pending.Token != in.Token {
 			return nil, denied
 		}
 		a.signer.cancelPending()
@@ -258,6 +283,9 @@ type reviewState struct {
 
 func (a *App) review() reviewState {
 	r := reviewState{Pending: a.signer.pending}
+	if r.Pending != nil && r.Pending.popup {
+		r.Pending = nil
+	}
 	for c := range a.signer.recent {
 		if a.st.SignerRecord(blockName(c)) == "" {
 			r.Recent = append(r.Recent, c)

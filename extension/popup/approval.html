@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>SolCrypt · Nostr approval</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui,sans-serif }
+  body { margin: 24px; overflow-wrap: anywhere }
+  header { font-weight: 700; letter-spacing: .04em }
+  h1 { font-size: 1.4rem; margin: .75em 0 }
+  pre { white-space: pre-wrap; padding: 12px; background: #80808016; border-radius: 8px }
+  fieldset { border: 1px solid #8888; border-radius: 12px; margin: 20px 0; min-width: 0 }
+  fieldset label { display: block; padding: 12px 0 }
+  input,button { font: inherit }
+  input[type=password],button { padding: 10px; box-sizing: border-box; width: 100%; margin: 8px 0; border: 1px solid #888; border-radius: 10px }
+  button { cursor: pointer }
+  #allow { background: #176453; color: white }
+  #allow:disabled { opacity: .55 }
+</style>
+<header>SolCrypt · Nostr</header>
+<h1 id="operation">Checking request…</h1>
+<strong id="origin" dir="ltr"></strong>
+<p id="method"></p>
+<p id="warning"></p>
+<pre id="event" dir="ltr" hidden></pre>
+<fieldset id="keys"><legend>Public identity</legend></fieldset>
+<label>Vault master password<input id="password" type="password" autocomplete="off" spellcheck="false" maxlength="1024"></label>
+<button id="allow" disabled>Approve once</button>
+<button id="deny">Deny</button>
+<p role="status" id="status"></p>
+<script src="approval.js"></script>
+</html>
