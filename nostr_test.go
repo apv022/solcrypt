@@ -615,3 +615,46 @@ func TestReplyPosition(t *testing.T) {
 		}
 	}
 }
+
+func TestManagedDecision(t *testing.T) {
+	e := newEnv(t)
+	a := e.a1
+	pub := createTestIdentity(t, a)
+	const action = "solcrypt.nostr_decision"
+	for _, race := range []string{"allow", "lock", "expiry", "revoke"} {
+		event, _ := json.Marshal(note{Kind: 1, Created: a.now().Unix(), Tags: [][]string{}, Content: "hello"})
+		args := map[string]any{"origin": site, "id": vault.RandomHex(16), "popup": true, "method": "sign_event", "event": string(event)}
+		ticket := call(t, a, requester, args).obj(t)["Pending"].(map[string]any)["Token"].(string)
+		in := map[string]any{"op": "approve", "key": pub, "token": ticket}
+		check := func(ok bool) {
+			t.Helper()
+			if (raw(a, action, in, opts{}).code == 200) != ok {
+				t.Fatal(race)
+			}
+		}
+		check(false)
+		in["proof"] = "unknown"
+		check(false)
+		a.cfg.ManagedApproval = func(message, proof string) bool {
+			return proof == ticket && message == "solcrypt.approve.v1|"+ticket+"|"+pub+"|once|"
+		}
+		in["proof"] = ticket
+		if raw(a, action, in, opts{peer: true}).code == 200 || raw(a, owner, in, opts{}).code == 200 {
+			t.Fatal("wrong channel")
+		}
+		in["remember"] = true
+		check(false)
+		delete(in, "remember")
+		switch race {
+		case "lock":
+			a.lock()
+			call(t, a, "solcrypt.unlock", map[string]string{"password": pw})
+		case "expiry":
+			e.clk.advance(requestTTL)
+		case "revoke":
+			call(t, a, owner, map[string]string{"op": "revoke", "client": site, "password": pw})
+		}
+		check(race == "allow")
+		check(false)
+	}
+}

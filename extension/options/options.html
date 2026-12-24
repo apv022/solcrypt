@@ -31,6 +31,8 @@
     <h2>Nostr sign-in</h2>
     <p id="signer-capability" role="status">Test connection to check whether the native helper supports approval windows.</p>
     <div id="signed-helper" hidden>
+      <label><input type="checkbox" id="every" disabled> Require the vault password for every Nostr approval in this extension</label>
+      <p class="muted">With the verified managed extension, an unlocked vault normally needs just one approval per request. Standalone copies require the password.</p>
       <p id="channel-status" role="status">If the old helper refuses Nostr, use this button after preparing the managed folder. Options will close briefly during reload. Reopen Options if it stays closed.</p>
       <button class="btn primary" id="channel">Connect signed helper</button>
     </div>

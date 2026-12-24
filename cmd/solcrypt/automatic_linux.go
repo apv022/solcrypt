@@ -1,6 +1,9 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -132,4 +135,41 @@ func managedStatus() string {
 		mode = "on"
 	}
 	return r.Version + " " + mode
+}
+
+func init() { managedApproval = verifyManagedApproval }
+
+// Only the extension bundle matching this installed app can use the private
+// managed receipt. It is not web accessible. Never accept a path or key from
+// the caller, nor pass the receipt itself through an action.
+func verifyManagedApproval(message, proof string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil || !secureDir(home) || !tokenRE.MatchString(proof) {
+		return false
+	}
+	root := filepath.Join(home, managed)
+	info, err := os.Lstat(root)
+	if err != nil || !private(info, true) || !secureDir(root) {
+		return false
+	}
+	dir := filepath.Join(root, "current")
+	v, h, b, err := solcrypt.DesktopExtension()
+	if err != nil {
+		return false
+	}
+	f, err := unpack(v, h, b)
+	if err != nil {
+		return false
+	}
+	r, hash, err := inspect(dir)
+	if err != nil || r.Version != v || !matches(dir, f) {
+		return false
+	}
+	if _, after, err := inspect(dir); err != nil || after != hash {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(r.Token))
+	mac.Write([]byte(message))
+	got, _ := hex.DecodeString(proof)
+	return hmac.Equal(mac.Sum(nil), got)
 }

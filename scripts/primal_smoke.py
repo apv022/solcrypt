@@ -7,7 +7,7 @@ def primal(b,password):
     b.route_web_socket('**/*',lambda ws: None)
     def assets(route):
         u=route.request.url
-        if route.request.method=='GET' and (u=='https://primal.net/' or re.fullmatch(r'https://primal[.]net/assets/[a-zA-Z0-9._/-]+[.](js|css)',u)):
+        if route.request.method=='GET' and (u in ('https://primal.net/','https://primal.net/home') or re.fullmatch(r'https://primal[.]net/assets/[a-zA-Z0-9._/-]+[.](js|css)',u)):
             return route.fulfill(response=route.fetch(timeout=12000,max_redirects=0))
         route.abort()
     b.route('https://**/*',assets)
@@ -63,7 +63,7 @@ def login(b,password,guest):
     key=page.locator('input[type=radio]').first.input_value()
     page.locator('input[type=radio]').first.check()
     page.wait_for_timeout(11500)
-    page.fill('#password',password)
+    assert page.is_hidden('#password')
     page.click('#retry')
     site.wait_for_function('k=>localStorage.pubkey===k',arg=key,timeout=10000)
     assert site.evaluate("localStorage.loginType==='extension'")
@@ -82,6 +82,7 @@ def login(b,password,guest):
         return False
     print('Initial rendered matching profile',visible_account(),flush=True)
     assert visible_account()
+    print('Rendered profile confirmed. Reopening the home page.',flush=True)
     site.bring_to_front()
     with b.expect_page(timeout=18000) as opened:
         site.reload(wait_until='domcontentloaded')
@@ -90,7 +91,7 @@ def login(b,password,guest):
     assert fresh.inner_text('#origin')=='https://primal.net' and 'get_public_key' in fresh.inner_text('#method')
     fresh.locator('input[value="'+key+'"]').check()
     fresh.wait_for_timeout(4600)
-    fresh.fill('#password',password)
+    assert fresh.is_hidden('#password')
     fresh.click('#retry')
     site.wait_for_timeout(4500)
     assert visible_account()
@@ -110,7 +111,7 @@ def login(b,password,guest):
     review.locator('#allow:enabled').wait_for()
     assert review.inner_text('#origin')=='https://primal.net' and 'SolCrypt offline composer fixture' in review.inner_text('#event')
     review.locator('input[value="'+key+'"]').check()
-    review.fill('#password',password)
+    assert review.is_hidden('#password')
     review.click('#allow')
     site.wait_for_function('window.fixtureSigned===true',timeout=7000)
     print('PASS production Primal composer received reviewed kind 1, all publication disabled',flush=True)

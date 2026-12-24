@@ -109,7 +109,7 @@ def load(manager, folder):
     pick(manager, 'extension' if folder == managed else 'legacy')
     assert manager.locator('extensions-item').filter(has_text='SolCrypt').count()==1
 
-def verify(browser, version, seed=False):
+def verify(browser, version, seed=False, signed=False):
     p=browser.new_page()
     p.goto(extension)
     p.click('#test')
@@ -120,6 +120,11 @@ def verify(browser, version, seed=False):
     def observe(js):
         return session.send('Runtime.evaluate',dict(expression=js,awaitPromise=True,returnByValue=True))['result'].get('value')
     assert observe('chrome.runtime.getManifest().version')==version
+    if signed:
+        assert observe("chrome.storage.local.get('signedChannel')")=={'signedChannel':True}
+        assert p.inner_text('#f-host')=='solcrypt-native '+version
+        assert 'Signed helper active' in p.inner_text('#channel-status')
+        print('PASS same adopted profile reopened with signed helper',flush=True)
     if seed: observe('chrome.storage.local.set({fixture:"retained"})')
     assert observe("chrome.storage.local.get('fixture')")=={'fixture':'retained'}
     p.close()
@@ -140,7 +145,8 @@ with sync_playwright() as pw:
     b.close()
     old=home/'Legacy/current'
     shutil.copytree(managed,old,ignore=shutil.ignore_patterns('solcrypt-managed.json'))
-    b=launch(home/'adopt-profile')
+    adopted=home/'adopt-profile'
+    b=launch(adopted)
     manager=b.new_page()
     load(manager,old)
     verify(b,'0.3.0',True)
@@ -308,7 +314,7 @@ with sync_playwright() as pw:
     key=original_note['pubkey']
     login.locator('input[type=radio][value="'+key+'"]').check()
     login.wait_for_timeout(3800)
-    login.fill('#password',password)
+    assert login.is_hidden('#password')
     login.click('#retry')
     assert fixture.evaluate('window.pair')==[key,key]
     fixture.bring_to_front()
@@ -355,8 +361,8 @@ with sync_playwright() as pw:
     print('PASS real Brave action popup identified the active HTTPS provider',flush=True)
     toolbar.close()
     b.close()
-    b=launch(profile)
-    verify(b,'0.3.15')
+    b=launch(adopted)
+    verify(b,'0.3.15',signed=True)
     from primal_smoke import primal
     primal(b,password)
     b.close()

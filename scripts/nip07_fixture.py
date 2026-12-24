@@ -12,7 +12,8 @@ def prompts(browser,site,password,expected=None):
         popup.bring_to_front()
         return popup
     def approve(popup):
-        popup.fill('#password',password)
+        if expected: popup.fill('#password',password)
+        else: assert popup.is_hidden('#password')
         popup.click('#allow')
         return site.evaluate('window.resultKey')
     # Record how long the full login takes under automation. Human typing
@@ -86,7 +87,7 @@ def public_actions(browser,site,password,note):
         assert ('Omitted entries' if kind!=6 else key) in p.inner_text('#warning')
         if kind==6: assert 'Missing NIP-18' in p.inner_text('#warning')
         p.bring_to_front()
-        p.fill('#password',password)
+        assert p.is_hidden('#password')
         p.click('#allow')
         signed=site.evaluate('window.approved')
         assert signed and all(signed[k]==v for k,v in original.items()) and len(signed['sig'])==128

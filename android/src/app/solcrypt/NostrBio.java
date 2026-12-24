@@ -44,8 +44,21 @@ final class NostrBio {
         return kid != null && kid.equals(c.getSharedPreferences(ALIAS, 0).getString("vault", null));
     }
 
+    static boolean passwordOnly(Context c, String kid) {
+        return kid != null && kid.equals(c.getSharedPreferences(ALIAS,0).getString("password",null));
+    }
+
+    static void setPasswordOnly(Context c, String kid) {
+        c.getSharedPreferences(ALIAS,0).edit().remove("vault").putString("password",kid).apply();
+        deleteKey();
+    }
+
     static void disable(Context c) {
         c.getSharedPreferences(ALIAS, 0).edit().clear().apply();
+        deleteKey();
+    }
+
+    private static void deleteKey() {
         try {
             KeyStore ks = KeyStore.getInstance(STORE);
             ks.load(null);
@@ -56,7 +69,7 @@ final class NostrBio {
     // Called only after password reauthentication on the private detail screen.
     static void enable(Context c, String kid) throws Exception {
         if (!supported(c)) throw new SecurityException();
-        disable(c);
+        setPasswordOnly(c,kid);
         KeyGenerator gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, STORE);
         gen.init(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
                 .setKeySize(256)
@@ -64,7 +77,7 @@ final class NostrBio {
                 .setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
                 .setInvalidatedByBiometricEnrollment(true).build());
         gen.generateKey();
-        c.getSharedPreferences(ALIAS, 0).edit().putString("vault", kid).apply();
+        c.getSharedPreferences(ALIAS, 0).edit().remove("password").putString("vault", kid).apply();
     }
 
     interface Result {
@@ -83,13 +96,13 @@ final class NostrBio {
             ks.load(null);
             mac = Mac.getInstance("HmacSHA256");
             SecretKey key = (SecretKey) ks.getKey(ALIAS, null);
-            if (key == null) { disable(a); result.password(); return; }
+            if (key == null) { setPasswordOnly(a,kid); result.password(); return; }
             mac.init(key);
             new SecureRandom().nextBytes(nonce);
         } catch (Exception e) {
             // A transient provider outage must not delete an enrolled credential.
             // Every exception still prevents a biometric decision.
-            if (e instanceof android.security.keystore.KeyPermanentlyInvalidatedException) disable(a);
+            if (e instanceof android.security.keystore.KeyPermanentlyInvalidatedException) setPasswordOnly(a,kid);
             result.password();
             return;
         }

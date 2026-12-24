@@ -4,7 +4,8 @@
 const el = id => document.getElementById(id);
 const port = chrome.runtime.connect({ name: 'nostr-review' });
 port.onDisconnect.addListener(() => { el('password').value = ''; window.close(); });
-port.onMessage.addListener(({ client, method, event, keys, preferred, canRetry }) => {
+port.onMessage.addListener(({ client, method, event, keys, preferred, canRetry, unlocked }) => {
+  el('reauth').hidden = unlocked === true;
   const profile = event?.kind === 0;
   el('operation').textContent = !event ? 'Share your public key?' : ({
     0:'Replace your public profile?', 1:'Sign a public note?', 7:'Publish a reaction?',
@@ -57,7 +58,7 @@ function approve(e) {
   if (!e.isTrusted || !document.hasFocus() || el('allow').disabled) return;
   const key = document.querySelector('input:checked')?.value;
   const password = el('password').value;
-  if (!key || !password) {
+  if (!key || !password && !el('reauth').hidden) {
     el('status').textContent = 'Choose a public identity and enter your master password.';
     return;
   }

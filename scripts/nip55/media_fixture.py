@@ -131,7 +131,8 @@ def readback(key):
         assert msg[:2]==['EVENT','readback']
         verify_event(msg[2],key)
         fields=json.loads(msg[2]['content'])
-        assert fields['name']=='offlinefixture' and fields['picture']==alias()
+        assert fields['name']=='offlinefixture', 'display name mismatch'
+        assert fields['picture']==alias(), 'avatar URL mismatch'
     # Android fetched the original over HTTP. Fetch the same object under
     # the independently approved HTTPS name using a test-only local trust root.
     import ssl,tempfile

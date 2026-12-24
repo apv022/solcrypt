@@ -75,7 +75,7 @@ func readKey(st *vault.State, vk []byte, pub string) (*btcec.PrivateKey, error) 
 }
 
 type ownerInput struct {
-	Retry                                                string
+	Proof, Retry                                         string
 	Remember                                             bool
 	Op, Password, Passphrase, Backup, Key, Token, Client string
 	popup                                                bool
@@ -143,6 +143,24 @@ func (a *App) ownerOperation(ctx context.Context, c sol.Call, popup bool) (any, 
 		}
 		a.signer.cancelPending()
 		return true, nil
+	}
+	if in.Proof != "" {
+		if !popup || in.Op != "approve" || in.Password != "" || keyName(in.Key) == "" || a.cfg.ManagedApproval == nil {
+			return nil, denied
+		}
+		mode := "once"
+		if in.Remember {
+			mode = "pin"
+		}
+		message := "solcrypt.approve.v1|" + in.Token + "|" + in.Key + "|" + mode + "|" + in.Retry
+		if !a.cfg.ManagedApproval(message, in.Proof) {
+			return nil, denied
+		}
+		out, err := a.approve(ctx, st, nil, in)
+		if !a.stillUnlocked(epoch) {
+			return nil, errLocked()
+		}
+		return out, err
 	}
 	if in.Password == "" {
 		return nil, denied

@@ -215,7 +215,9 @@ public class NostrActivity extends BaseActivity {
                 boolean optedIn = NostrBio.enabled(this, kid);
                 String unavailable = NostrBio.unavailable(this);
                 boolean biometric = optedIn && unavailable == null;
-                authHint = Ui.text(this, biometric ? "Biometric approvals are on. Review this request before touching the button."
+                boolean oneTap = !optedIn && !NostrBio.passwordOnly(this,kid);
+                final long ready = SystemClock.elapsedRealtime() + 700;
+                authHint = Ui.text(this, oneTap ? "Vault unlocked. Check the requesting app, operation and identity. Each approval is for this request only." : biometric ? "Biometric approvals are on. Review this request before touching the button."
                         : unavailable != null ? unavailable + " Use your password for this request."
                         : "Password approval. To enable fingerprints, open SolCrypt → Identities → Nostr identity → Enable biometric approvals.", 16, R.color.text);
                 col.addView(authHint, Ui.matchWrap(this, 14));
@@ -240,7 +242,19 @@ public class NostrActivity extends BaseActivity {
                 }
                 for (String hex : ordered) {
                     if (sign && !hex.equals(current)) continue;
-                    if (biometric) {
+                    if (oneTap) {
+                        identity(biometricActions,hex);
+                        Button approve = Ui.button(this,"Approve once",true);
+                        approve.setOnClickListener(new View.OnClickListener() {
+                            public void onClick(View v) {
+                                if (busy || !hasWindowFocus() || !isResumedNow() || SystemClock.elapsedRealtime() < ready) return;
+                                busy = true;
+                                if (NostrBio.enabled(NostrActivity.this,kid) || NostrBio.passwordOnly(NostrActivity.this,kid)) { reject(); return; }
+                                complete(hex,false);
+                            }
+                        });
+                        action(biometricActions,approve);
+                    } else if (biometric) {
                         identity(biometricActions, hex);
                         Button auth = Ui.button(this, "Approve once with biometrics", true);
                         auth.setOnClickListener(new View.OnClickListener() {
@@ -251,7 +265,7 @@ public class NostrActivity extends BaseActivity {
                     identity(passwordActions, hex);
                     button(passwordActions, "Approve once with password", hex, false);
                 }
-                if (biometric) {
+                if (biometric || oneTap) {
                     Button fallback = Ui.flat(this, "Use password or block app");
                     fallback.setOnClickListener(new View.OnClickListener() {
                         public void onClick(View v) { if (!busy) showPassword("Use your vault password for this request."); }

@@ -366,3 +366,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Exercise explicit short-lived login retries on a single document and independently check disposable Amethyst uploads on loopback.
 - Distinguish automatic signer failure from user denial. Exercise NIP-10 replies, installed browser retry limits and post-login loopback media preferences.
 - Test profile and client tags from Primal, reopened managed Brave, and a disposable local relay with verified avatar readback via an HTTPS fixture alias.
+- Support one explicit unlocked approval per ordinary request in Android and verified Linux managed extensions. Preserve biometric opt-in and password mode, verify per-ticket proof, lock/revoke/expiry and fresh user consent.

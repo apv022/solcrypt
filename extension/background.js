@@ -373,7 +373,19 @@ async function promptNostr(m, tab, origin, documentId) {
       return finished;
     }
     r.token = p.Token;
-    r.data = { client:origin, canRetry:!!documentId && m.method === 'get_public_key', preferred, method:p.Method, event:p.Event,
+    // Managed receipt stays inside the trusted extension. An ordinary
+    // local action or a raw ticket alone cannot authorize this operation.
+    try {
+      const pref = await chrome.storage.local.get('passwordEveryTime');
+      if (pref.passwordEveryTime !== true && EXT_ORIGIN === 'chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/' && navigator.platform.startsWith('Linux')) {
+        const marker = await (await fetch(chrome.runtime.getURL('solcrypt-managed.json'), {cache:'no-store'})).json();
+        if (marker.Version === chrome.runtime.getManifest().version && /^[a-f0-9]{64}$/.test(marker.Token)) {
+          r.auth = await crypto.subtle.importKey('raw', new TextEncoder().encode(marker.Token), {name:'HMAC',hash:'SHA-256'}, false, ['sign']);
+        }
+      }
+    } catch { /* standalone extension retains password approval */ }
+    if (review !== r) return finished;
+    r.data = { unlocked:!!r.auth, client:origin, canRetry:!!documentId && m.method === 'get_public_key', preferred, method:p.Method, event:p.Event,
       keys:keys.filter(k => !p.Event?.pubkey || p.Event.pubkey === k.Hex) };
     stage = 'identity';
     if (!r.data.keys.length) throw Error();
@@ -443,7 +455,16 @@ chrome.runtime.onConnect.addListener(port => {
         return;
       }
       const receipt = retry === true && r.data.canRetry ? crypto.randomUUID().replaceAll('-', '') : '';
-      const value = await call('solcrypt.nostr_decision', { op:'approve', token:r.token, key, password, remember:remember === true, ...(receipt ? {retry:receipt} : {}) });
+      const args = { op:'approve', token:r.token, key, remember:remember === true, ...(receipt ? {retry:receipt} : {}) };
+      if (r.auth && !password) {
+        if ((await chrome.storage.local.get('passwordEveryTime')).passwordEveryTime === true) throw Error();
+        const message = ['solcrypt.approve.v1',r.token,key,args.remember?'pin':'once',receipt].join('|');
+        const proof = await crypto.subtle.sign('HMAC',r.auth,new TextEncoder().encode(message));
+        args.proof = Array.from(new Uint8Array(proof),b=>b.toString(16).padStart(2,'0')).join('');
+      } else if (password) args.password = password;
+      else throw Error();
+      if (review !== r || source.pendingUrl || !(await chrome.windows.get(r.windowId)).focused || review !== r) throw Error();
+      const value = await call('solcrypt.nostr_decision', args);
       const current = await chrome.tabs.get(r.source);
       if (review !== r || !current.active || current.pendingUrl || new URL(current.url).origin !== r.origin) throw Error();
       if (r.method === 'get_public_key') {

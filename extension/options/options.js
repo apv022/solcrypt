@@ -64,6 +64,18 @@ if (location.href === 'chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/optio
     window === top && navigator.platform.startsWith('Linux')) {
   $('updates').hidden = false;
   $('signed-helper').hidden = false;
+  const every=$('every');
+  chrome.storage.local.get('passwordEveryTime').then(x=>{
+    every.checked=x.passwordEveryTime === true;
+    every.disabled=false;
+  });
+  every.onchange=async e=>{
+    if (!e.isTrusted || !document.hasFocus()) return;
+    every.disabled=true;
+    try { await chrome.storage.local.set({passwordEveryTime:every.checked}); }
+    catch { every.checked=!every.checked; }
+    every.disabled=false;
+  };
   chrome.storage.local.get('signedChannel').then(x => { if (x.signedChannel === true) test(); });
   const version = chrome.runtime.getManifest().version;
   const status = $('update-status');

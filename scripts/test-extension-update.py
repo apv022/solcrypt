@@ -137,6 +137,11 @@ with sync_playwright() as pw:
     site=browser.new_page()
     site.goto('https://github.com/login')
     site.wait_for_function("!!window.nostr")
+    # Exercise the optional password mode on the intentionally mixed-version fixture.
+    p.locator('#every:enabled').wait_for()
+    p.bring_to_front()
+    p.check('#every')
+    assert observe(p,"chrome.storage.local.get('passwordEveryTime')")=={'passwordEveryTime':True}
     from nip07_fixture import prompts
     prompts(browser,site,'e2e master password 2',owner('create')['Hex'])
     result=observe(p, """(async id => {

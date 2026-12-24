@@ -418,6 +418,12 @@ func (a *App) approve(ctx context.Context, st *vault.State, vk []byte, in ownerI
 	if p.pinned != "" && p.pinned != in.Key {
 		return nil, denied
 	}
+	if in.Proof != "" {
+		if !p.popup || a.vk == nil {
+			return nil, denied
+		}
+		vk = a.vk // held only under the vault mutex
+	}
 	k, err := readKey(st, vk, in.Key)
 	if err != nil {
 		return nil, denied

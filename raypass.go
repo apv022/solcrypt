@@ -70,6 +70,8 @@ type Config struct {
 	DialogAvailable func() bool
 	// ManagedStatus returns only the local on-disk version and update preference.
 	ManagedStatus func() string
+	// ManagedApproval verifies a single trusted, local extension decision.
+	ManagedApproval func(message, proof string) bool
 	// Listener is where the UI and actions are served; nil means sol.Serve (SOL_APP_LISTEN).
 	Listener net.Listener
 	// Clock overrides the time source (tests).
