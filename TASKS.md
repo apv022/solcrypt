@@ -326,3 +326,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Require fresh, vault-specific Keystore approval after explicit review. Exercise native prompt cancellation, large text, raw preview, matching key and consecutive Amethyst events.
 - Keep the signer and enrollment paths compatible with both D8 and the lambda-free toolchain.
 - Check dialog availability before reauthentication and report fixed setup stages. Accept bounded lud16 public profile metadata only, without resolution or payments.
+- Test timeout, new fingerprint invalidation, password fallback and locked refusal with the external Android client.

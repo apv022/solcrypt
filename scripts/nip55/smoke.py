@@ -180,3 +180,35 @@ approve()
 time.sleep(3)
 assert find('offlinefixture')['package']=='com.vitorpamplona.amethyst'
 print('PASS Amethyst offline profile edit, kind 0 review and local readback')
+
+def attempt(mode):
+    shell('am','start','-S','-W','-n','test.nip55/.Client','--es','mode',mode)
+
+attempt('expired')
+find('Share a public key')
+tap(scroll('^Approve once with biometrics$'))
+find('SolCrypt . Approve once')
+time.sleep(61)
+finger()
+find('expired passed')
+print('PASS late fingerprint returns no key or event',flush=True)
+
+# Enroll a second virtual finger. The previous per-use key must be unusable.
+enroll(2)
+attempt('password')
+find('Share a public key')
+tap(scroll('^Approve once with biometrics$'))
+time.sleep(1)
+assert not any(re.search('SolCrypt . Approve once|Approve once with biometrics',label(n),re.I) for n in ui())
+scroll('Vault master password',up=True)
+password()
+tap(scroll('^Approve once with password$'))
+find('password passed')
+print('PASS enrollment change invalidated signer and required password',flush=True)
+
+shell('am','start','-W','-n','app.solcrypt/.MainActivity','--activity-clear-top')
+click('^Lock$')
+find('^Unlock$')
+attempt('locked')
+find('locked passed')
+print('PASS locked vault rejects without disclosure',flush=True)

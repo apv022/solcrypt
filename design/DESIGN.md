@@ -576,3 +576,25 @@ installed executable after consent. Only this exact invocation and fixed extensi
 origin dispatch the existing allowlisted native host. The direct app path continues
 to serve the distinct update protocol. Reject changed links. No code is downloaded,
 compiled or copied into the vault, and the alias tracks installed app upgrades.
+
+### Per-request Android presence
+
+The private identity detail offers a device and keyring scoped opt-in independent
+of biometric unlock. Password reauthentication precedes Keystore key generation.
+API 30+ only. An HMAC key requires strong authentication on each use, with
+invalidation on enrollment. It never wraps vault data. Each approval button
+creates a new operation over a random challenge and the reviewed client, request,
+selected public key, keyring, session epoch and deadline. The matching CryptoObject
+must complete the operation. No proof or password is saved. System UI may return
+focus slightly after success. Only that same resumed screen can consume the result
+once, within two seconds and the original minute. Recheck session, lock, caller,
+block and key membership. Pause during approval, obscured input, replacement,
+cancellation or expiry drops the operation. Lockout or invalidation requires
+password authentication. The independent kind 10011 review is still mandatory.
+The optional lud16 profile field accepts a conservative ASCII mailbox and DNS
+name. Do not resolve it, pay it or interpret it as wallet authority.
+
+Desktop preflight checks only fixed system dialog executables behind the existing
+local owner gate. It issues no ticket. Recheck availability when issuing a ticket.
+KDialog requires choosing Approve once and OK. Zenity defaults to cancellation.
+Only predefined failure stages cross the desktop boundary.

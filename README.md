@@ -130,9 +130,22 @@ master password once Sol has synced the `keys` feed. To build for another platfo
 
 Look under **All** or **Identities** for Nostr identities. Select one to copy its public npub or hex key. For portable recovery use **Encrypted backup** and keep the separate passphrase safe. Ordinary item exports exclude signing keys. There is no raw nsec copy button.
 
+On Android 11 or newer, open **Identities → Nostr identity**, enter your master
+password and choose **Enable biometric approvals**. This opt-in applies to this vault
+on this phone. Keep SolCrypt unlocked. Check the requester, the public identity
+and every field before approving with a fresh strong biometric or your password.
+Amethyst can ask separately to erase public social proofs. Decline if you want to
+keep them. A Lightning address in a profile is public and unverified. No payment
+is made. Use the password after enrollment changes and enable biometrics again.
+
 ## Browser extension
 
-**Brave or Chromium on a local Linux desktop, starting with 0.3.10.**
+**Brave or Chromium on a local Linux desktop with the signed 0.3.11 app or later.**
+The 0.3.10 app-only download lacked a required helper. Update SolCrypt through Sol
+first. If the desktop has neither KDialog nor Zenity, install one using your
+graphical package manager. On KDE, select **Approve once** and then OK in KDialog.
+Simply pressing Enter leaves consent denied.
+
 Open the local signed app and choose Settings → Browser extension → Install
 or update extension. Confirm your master password and the Zenity or KDialog
 prompt. Copy the folder path. In Brave open `brave://extensions`, enable

@@ -27,6 +27,18 @@ public class Client extends android.app.Activity {
     }
     @Override protected void onActivityResult(int code,int status,Intent data) {
         if (code!=step || status!=RESULT_OK || data==null) throw new AssertionError("unexpected result");
+        String mode = getIntent().getStringExtra("mode");
+        if (mode != null) {
+            if ("password".equals(mode)) {
+                if (data.hasExtra("event") || !data.getStringExtra("result").matches("[0-9a-f]{64}")) throw new AssertionError();
+            } else if (!data.getBooleanExtra("rejected",false) || data.hasExtra("result") || data.hasExtra("event")) {
+                throw new AssertionError("unexpected disclosure");
+            }
+            TextView report = new TextView(this);
+            report.setText(mode + " passed");
+            setContentView(report);
+            return;
+        }
         if (step==1) {
             key=data.getStringExtra("result");
             if (!key.matches("[0-9a-f]{64}") || !"app.solcrypt".equals(data.getStringExtra("package"))) throw new AssertionError();
