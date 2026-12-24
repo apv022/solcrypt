@@ -12,7 +12,20 @@ def primal(b,password):
         route.abort()
     b.route('https://**/*',assets)
     b.route('http://**/*',lambda r:r.abort())
+    for guest in [True,False]:
+        if not guest:
+            b.clear_cookies()
+            # Start from the normal fresh installation state.
+            previous.evaluate('localStorage.clear()')
+            previous.close()
+        previous=login(b,password,guest)
+        previous.wait_for_timeout(3000)
+    signal.alarm(0)
+
+def login(b,password,guest):
     site=b.new_page()
+    if guest: site.add_init_script("localStorage.setItem('loginType','guest')")
+    print('Starting', 'manual' if guest else 'first-visit',flush=True)
     site.bring_to_front()
     site.on('pageerror',lambda err: print('Client load error', type(err).__name__,flush=True))
     site.on('framenavigated',lambda f:print('Site route',f.url.split('?')[0][:49],flush=True) if f==site.main_frame else None)
@@ -20,9 +33,15 @@ def primal(b,password):
     site.add_init_script("""window.addEventListener('message',e=>{
         if(e.source===window && e.data?.solcryptRequest && e.data.method==='get_public_key') console.log('fixture:public_key');
     });""")
-    start=time.monotonic()
-    with b.expect_page(timeout=35000) as handle:
+    if guest:
         site.goto('https://primal.net/',wait_until='domcontentloaded')
+        site.get_by_text('Get Started',exact=True).first.click()
+        site.get_by_text('Advanced login options',exact=True).first.click()
+        site.get_by_text('Browser Extension',exact=True).first.click()
+    start=time.monotonic()
+    with b.expect_page(timeout=25000) as handle:
+        if guest: site.get_by_text('Login Now',exact=True).first.click()
+        else: site.goto('https://primal.net/',wait_until='domcontentloaded')
         print('Provider',site.evaluate('typeof window.nostr?.getPublicKey'),flush=True)
     page=handle.value
     page.wait_for_url('chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/popup/approval.html')
@@ -35,5 +54,5 @@ def primal(b,password):
     page.fill('#password',password)
     page.click('#allow')
     site.wait_for_function('k=>localStorage.getItem("pubkey")===k',arg=key,timeout=6000)
-    signal.alarm(0)
     print('PASS production Primal extension login accepted, static assets only',flush=True)
+    return site

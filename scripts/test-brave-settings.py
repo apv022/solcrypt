@@ -139,6 +139,16 @@ with sync_playwright() as pw:
     fixture.route('https://signer.example.org/**',lambda route: route.fulfill(content_type='text/html',body='<title>Local fixture</title>'))
     fixture.goto('https://signer.example.org/login')
     prompts(b,fixture,password)
+    # A replacement document at the very same URL must lose the request.
+    fixture.bring_to_front()
+    fixture.wait_for_timeout(2800)
+    with b.expect_page() as opened:
+        fixture.evaluate('nostr.getPublicKey().catch(()=>{}); undefined')
+    stale=opened.value
+    stale.locator('#allow:enabled').wait_for()
+    fixture.reload()
+    if not stale.is_closed(): stale.wait_for_event('close',timeout=5000)
+    print('PASS Brave full reload cancels stale approval',flush=True)
     # Real timeout with the installed extension. Closing or failing to decide
     # must return no key and leave the signer available for a fresh request.
     fixture.bring_to_front()
