@@ -139,6 +139,24 @@ with sync_playwright() as pw:
     fixture.route('https://signer.example.org/**',lambda route: route.fulfill(content_type='text/html',body='<title>Local fixture</title>'))
     fixture.goto('https://signer.example.org/login')
     prompts(b,fixture,password)
+    # Ask the top-frame bridge from the real toolbar document, including
+    # a competing provider and an absent bridge. This probe can never sign.
+    toolbar=b.new_page()
+    toolbar.goto(extension.replace('options/options','popup/popup'))
+    session=b.new_cdp_session(toolbar)
+    def probe():
+        expression="""(async()=>{
+          const [tab]=await chrome.tabs.query({url:'https://signer.example.org/login'});
+          return (await chrome.tabs.sendMessage(tab.id,{type:'bg.nostrProbe'},{frameId:0})).provider;
+        })()"""
+        return session.send('Runtime.evaluate',dict(expression=expression,awaitPromise=True,returnByValue=True))['result'].get('value')
+    assert probe()=='ours'
+    fixture.evaluate("window.nostr = {getPublicKey:()=>null}; undefined")
+    assert probe()=='other'
+    fixture.evaluate('delete window.nostr')
+    assert probe()=='missing'
+    print('PASS Brave provider detection, competing provider and absent provider',flush=True)
+    toolbar.close()
     from primal_smoke import primal
     primal(b,password)
     b.close()

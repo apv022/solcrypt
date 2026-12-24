@@ -1,3 +1,4 @@
+import { provider, lastRequest } from '../lib/signer-status.js';
 // The toolbar popup: unlock, the current tab's matches (fill, copy user, password, code), search
 // over the whole vault, and the generator. Every vault call goes through the background (and
 // from there through the native host); the popup only holds a secret for the instant of a copy.
@@ -381,6 +382,12 @@ async function showMain() {
 
 async function start() {
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab) {
+    provider(tab).then(text => { $('provider').textContent = text; });
+    lastRequest($('last-request'), tab.id).then(() => {
+      if ($('last-request').textContent !== 'No recent request from this tab.') $('nostr').open = true;
+    });
+  }
   $('host').textContent = tab && fillable(tab.url) ? new URL(tab.url).hostname : '';
   let st;
   try {

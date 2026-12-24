@@ -1,0 +1,41 @@
+// Trusted UI only. Fixed vocabulary keeps page data and native errors out of diagnostics.
+const messages = {
+  received: 'Checking the request with the local vault.',
+  opening: 'Opening a separate approval window.',
+  review: 'Check the separate SolCrypt approval window.',
+  returned: 'Answer returned to the tab. If login failed, the site may have timed out.',
+  focus: 'Use the active tab in a focused, regular browser window.',
+  cooldown: 'Too many requests. Wait a minute and retry.',
+  busy: 'Finish the other pending approval first.',
+  locked: 'Unlock this computer’s SolCrypt vault, then retry.',
+  identity: 'No matching Nostr identity. Check Identities in this computer’s unlocked vault.',
+  blocked: 'This site is blocked in the vault. No approval window will open.',
+  refused: 'The request was refused. Check the requested method and the local owner session.',
+  incompatible: 'Update the signed desktop app and native host, then reload the extension.',
+  native: 'The local signer did not answer. Open Extension options and test the connection.',
+  bridge: 'The extension could not start the request. Reload this tab.',
+  window: 'The browser could not open the approval window. Check window restrictions.',
+  navigation: 'The requesting page changed. Retry from a stable tab.',
+  decision: 'Approval failed. Check your master password, vault lock and window focus.',
+  cancelled: 'The approval was denied or closed.',
+  expired: 'The approval expired. Start a fresh request.',
+};
+
+export async function lastRequest(element, tabId) {
+  const { nostrLast: last } = await chrome.storage.session.get('nostrLast');
+  if (!last || (tabId !== undefined && last.tabId !== tabId) ||
+      Date.now() - last.at > 600000 || !Object.hasOwn(messages, last.code)) return;
+  element.textContent = new Date(last.at).toLocaleTimeString() + ' · ' + messages[last.code];
+}
+
+export async function provider(tab) {
+  if (tab.incognito || !tab.url?.startsWith('https://')) return 'Use a regular HTTPS tab.';
+  try {
+    const r = await chrome.tabs.sendMessage(tab.id, {type:'bg.nostrProbe'}, {frameId:0});
+    if (r?.provider === 'ours') return 'SolCrypt provides window.nostr on this page.';
+    if (r?.provider === 'other') return 'Another provider controls window.nostr. Check other Nostr extensions and reload this site.';
+    return 'SolCrypt provider missing. Reload and check this site’s extension permissions.';
+  } catch {
+    return 'Bridge missing. Allow SolCrypt access to this site in Brave, then reload the page.';
+  }
+}

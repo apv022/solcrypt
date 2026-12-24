@@ -276,30 +276,45 @@ chrome.alarms.onAlarm.addListener((a) => {
 // window. No website input contributes to the window URL or the decision.
 const reviewURL = chrome.runtime.getURL('popup/approval.html');
 let review = null;
-function endReview(r, result = null) {
+// Session-only fixed codes. Never record origins, event text or identity data here.
+function signerStatus(tabId, code) {
+  chrome.storage.session.set({nostrLast:{tabId, code, at:Date.now()}}).catch(() => {});
+}
+
+function endReview(r, result = null, code = 'cancelled') {
   if (review !== r) return;
   review = null;
   clearTimeout(r.timer);
+  signerStatus(r.source, result ? 'returned' : code);
   if (!result && r.token) call('solcrypt.nostr_decision', { op:'deny', token:r.token }).catch(() => {});
   if (r.windowId !== undefined) chrome.windows.remove(r.windowId).catch(() => {});
   r.resolve({ result });
 }
 
 async function promptNostr(m, tab, origin) {
-  if (review || !tab.active || tab.incognito) return { result:null };
+  if (review || !tab.active || tab.incognito) {
+    signerStatus(tab.id, review ? 'busy' : 'focus');
+    return {result:null};
+  }
   let resolve;
   const finished = new Promise(done => { resolve = done; });
   const r = review = { source:tab.id, origin, resolve };
-  r.timer = setTimeout(() => endReview(r), 60000);
+  r.timer = setTimeout(() => endReview(r, null, 'expired'), 60000);
+  let stage = 'bridge';
+  signerStatus(tab.id, 'received');
   try {
     const now = Date.now();
     const { nostrCooldown = [] } = await chrome.storage.session.get('nostrCooldown');
     const recent = nostrCooldown.filter(x => now - x.at < 60000);
-    if (recent.length >= 8 || recent.some(x => x.origin === origin && now - x.at < 2500) ||
-        !(await chrome.windows.get(tab.windowId)).focused || review !== r) throw Error();
+    stage = 'cooldown';
+    if (recent.length >= 8 || recent.some(x => x.origin === origin && now - x.at < 2500)) throw Error();
+    stage = 'focus';
+    if (!(await chrome.windows.get(tab.windowId)).focused || review !== r) throw Error();
+    stage = 'native';
     const { Pending:p, Keys:keys } = await call('solcrypt.nostr_request', {
       origin, id:m.id, method:m.method, event:m.event, popup:true,
     });
+    stage = 'incompatible';
     if (!p?.Token || p.Client !== origin || p.Method !== m.method) throw Error();
     if (review !== r) {
       await call('solcrypt.nostr_decision', { op:'deny', token:p.Token });
@@ -308,21 +323,35 @@ async function promptNostr(m, tab, origin) {
     r.token = p.Token;
     r.data = { client:origin, method:p.Method, event:p.Event,
       keys:keys.filter(k => !p.Event?.pubkey || p.Event.pubkey === k.Hex) };
+    stage = 'identity';
     if (!r.data.keys.length) throw Error();
     await chrome.storage.session.set({ nostrCooldown:[...recent, {origin, at:now}] });
+    stage = 'navigation';
     const source = await chrome.tabs.get(r.source);
     if (!source.active || new URL(source.url).origin !== origin || review !== r) throw Error();
+    stage = 'window';
+    signerStatus(tab.id, 'opening');
     const w = await chrome.windows.create({ type:'popup', focused:true, width:500, height:730, url:'about:blank' });
     if (review !== r) { await chrome.windows.remove(w.id); return finished; }
     r.windowId = w.id;
     r.tabId = w.tabs[0].id;
     await chrome.tabs.update(r.tabId, { url:reviewURL });
-  } catch { endReview(r); }
+  } catch (e) {
+    if (stage === 'native') {
+      if (isLocked(e)) stage = 'locked';
+      else if (e?.message === 'nostr_no_identity') stage = 'identity';
+      else if (e?.message === 'nostr_blocked') stage = 'blocked';
+      else if (e?.message === 'nostr_busy') stage = 'busy';
+      else if (e?.message === 'action not allowed through the browser extension' || e?.code === 'not_installed') stage = 'incompatible';
+      else if (e?.code === 'forbidden') stage = 'refused';
+    }
+    endReview(r, null, stage);
+  }
   return finished;
 }
 
 chrome.tabs.onUpdated.addListener((id, change) => {
-  if (review?.source === id && (change.url || change.status === 'loading')) endReview(review);
+  if (review?.source === id && (change.url || change.status === 'loading')) endReview(review,null,'navigation');
 });
 chrome.tabs.onRemoved.addListener(id => {
   if (review && (id === review.source || id === review.tabId)) endReview(review);
@@ -333,6 +362,7 @@ chrome.runtime.onConnect.addListener(port => {
   if (!r || r.port || s.id !== chrome.runtime.id || s.url !== reviewURL || s.frameId !== 0 ||
       !s.tab || s.tab.id !== r.tabId || s.tab.windowId !== r.windowId) { port.disconnect(); return; }
   r.port = port;
+  signerStatus(r.source,'review');
   port.onDisconnect.addListener(() => endReview(r));
   port.postMessage(r.data);
   port.onMessage.addListener(async ({ key, password }) => {
@@ -345,7 +375,7 @@ chrome.runtime.onConnect.addListener(port => {
       const value = await call('solcrypt.nostr_decision', { op:'approve', token:r.token, key, password });
       if (new URL((await chrome.tabs.get(r.source)).url).origin !== r.origin) throw Error();
       endReview(r, value);
-    } catch { endReview(r); }
+    } catch { endReview(r, null, "decision"); }
   });
 });
 

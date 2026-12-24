@@ -8,7 +8,21 @@ for (const path of ['../background.js', '../content.js', '../popup/popup.js', '.
     const res = await fetch(path);
     assert.ok(res.ok, `fetch ${path}`);
     // Static imports are only valid in a module; the rest compiles as a function body.
-    const src = (await res.text()).replace(/^import\s+['"][^'"]+['"];$/gm, '');
+    const src = (await res.text()).replace(/^import\s+(?:\{[\w, ]+\} from )?['"][^'"]+['"];$/gm, '');
     new Function(src); // throws SyntaxError, never runs the code
   });
 }
+
+test('Nostr diagnostics stay in trusted UI and use fixed messages', async () => {
+  const {provider, lastRequest} = await import('../lib/signer-status.js');
+  assert.ok((await provider({url:'http://localhost/'})).includes('HTTPS'));
+  const node = document.createElement('p');
+  await chrome.storage.session.set({nostrLast:{tabId:4, at:Date.now(), code:'locked'}});
+  await lastRequest(node, 5);
+  assert.equal(node.textContent, '');
+  await lastRequest(node, 4);
+  assert.ok(node.textContent.includes('Unlock'));
+  await chrome.storage.session.set({nostrLast:{tabId:4,at:Date.now(),code:'<fixture>'}});
+  await lastRequest(node, 4);
+  assert.ok(!node.textContent.includes('fixture'));
+});

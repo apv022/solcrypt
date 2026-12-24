@@ -336,3 +336,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 
 ### Brave sign-in follow-up
 - Exercise Primal web login in the disposable Brave session with only static resources available.
+- Probe provider availability from the toolbar and keep fixed request outcomes in the extension session only. Check local-only locked and missing identity outcomes.

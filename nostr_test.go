@@ -390,3 +390,18 @@ func TestExtensionPrompt(t *testing.T) {
 		}
 	}
 }
+
+func TestPopupReadiness(t *testing.T) {
+	a := newEnv(t).a1
+	call(t, a, "solcrypt.setup", map[string]string{"password": pw})
+	for _, reason := range []string{"nostr_no_identity", "locked"} {
+		args := map[string]any{"origin": site, "method": "get_public_key", "id": vault.RandomHex(16), "popup": true}
+		if msg := expectErr(t, raw(a, requester, args, opts{}), 403, "forbidden"); msg != reason {
+			t.Fatal("wrong local signer diagnostic")
+		}
+		if msg := expectErr(t, raw(a, requester, args, opts{peer: true}), 403, "forbidden"); msg == reason {
+			t.Fatal("remote diagnostic")
+		}
+		a.lock()
+	}
+}

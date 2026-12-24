@@ -1,3 +1,4 @@
+import { lastRequest } from '../lib/signer-status.js';
 // Test the connection from the extension itself. Registration stays local
 // and uses the helper’s built-in extension allowlist.
 const $ = (id) => document.getElementById(id);
@@ -7,6 +8,11 @@ function setStatus(kind, text) {
   $('dot').className = 'dot ' + kind;
   $('status-text').textContent = text;
 }
+
+lastRequest($('last-request'));
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'session' && changes.nostrLast) lastRequest($('last-request'));
+});
 
 async function test() {
   setStatus('', 'Testing…');
@@ -33,7 +39,8 @@ async function test() {
   }
   const st = r.status || {};
   $('f-vault').textContent = !st.initialized ? 'not set up yet' : st.locked ? `locked · ${st.items ?? '?'} items` : `unlocked · ${st.items ?? '?'} items`;
-  setStatus('ok', 'Connected to SolCrypt.');
+  setStatus('ok', st.locked ? 'Connected. Unlock SolCrypt before Nostr login.' :
+    'Connected to SolCrypt. Check Nostr sign-in below for requests.');
 }
 
 $('test').addEventListener('click', test);

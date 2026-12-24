@@ -1,6 +1,13 @@
 // MAIN world. This is an untrusted convenience API. No authority lives here.
 (() => {
-  if (window !== top || window.nostr || location.protocol !== 'https:') return;
+  if (window !== top || location.protocol !== 'https:') return;
+  // Advisory only. The page can spoof these events. Never use them for trust.
+  let ours;
+  window.addEventListener('solcrypt-provider-check', () => {
+    const state = !window.nostr ? 'missing' : window.nostr === ours ? 'ours' : 'other';
+    window.dispatchEvent(new CustomEvent('solcrypt-provider-status', {detail:state}));
+  });
+  if (window.nostr) return;
   function request(method, event = '') {
     return new Promise((resolve, reject) => {
       const id = crypto.randomUUID().replaceAll('-', '');
@@ -19,7 +26,7 @@
       window.postMessage({ solcryptRequest: id, method, event }, location.origin);
     });
   }
-  window.nostr = Object.freeze({
+  window.nostr = ours = Object.freeze({
     getPublicKey: () => request('get_public_key'),
     signEvent: async event => request('sign_event', JSON.stringify(event)),
   });

@@ -28,7 +28,7 @@
   },
   "content_scripts": [
     {"matches":["https://*/*"], "js":["nostr-bridge.js"], "run_at":"document_start"},
-    {"matches":["https://*/*"], "js":["nostr-provider.js"], "world":"MAIN", "run_at":"document_end"},
+    {"matches":["https://*/*"], "js":["nostr-provider.js"], "world":"MAIN", "run_at":"document_start"},
     {
       "matches": ["http://*/*", "https://*/*"],
       "js": ["lib/forms.js", "content.js"],

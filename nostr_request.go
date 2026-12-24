@@ -228,6 +228,23 @@ func (a *App) enqueue(ctx context.Context, client, method, id, raw string, popup
 		}
 	}
 	replay := client + "\x00" + id
+	if popup {
+		// Only the local browser gets a diagnostic. The bridge always answers
+		// the page with the same generic rejection.
+		reason := ""
+		switch {
+		case a.vk == nil || a.st == nil:
+			reason = "locked"
+		case s.blocking[client] || a.st.SignerRecord(blockName(client)) != "":
+			reason = "nostr_blocked"
+		case s.pending != nil:
+			reason = "nostr_busy"
+		}
+		if reason != "" {
+			a.mu.Unlock()
+			return nil, sol.Errorf("forbidden", reason)
+		}
+	}
 	if ctx.Err() != nil || a.vk == nil || s.pending != nil || s.blocking[client] || a.st.SignerRecord(blockName(client)) != "" || len(s.seen) >= 1024 || !s.seen[replay].IsZero() {
 		a.mu.Unlock()
 		return nil, denied
@@ -240,7 +257,7 @@ func (a *App) enqueue(ctx context.Context, client, method, id, raw string, popup
 		defer a.mu.Unlock()
 		keys := a.review().Keys
 		if len(keys) == 0 {
-			return nil, denied
+			return nil, sol.Errorf("forbidden", "nostr_no_identity")
 		}
 		p.popup = true
 		p.ctx = context.Background()
