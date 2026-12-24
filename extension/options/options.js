@@ -71,30 +71,38 @@ if (location.href === 'chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/optio
       status.textContent = 'No matching side-by-side helper. Test connection first. If the host is old, prepare the managed folder in local SolCrypt Settings, then reload the extension.';
     }
   };
+  const activate=$('activate');
+  activate.onclick=e=>{
+    if(e.isTrusted && document.hasFocus() && navigator.userActivation.isActive && !activate.hidden) chrome.runtime.reload();
+  };
   let available = '';
-  status.textContent = 'Running ' + version + '. Check the installed app for updates.';
+  status.textContent = 'Running ' + version + '. Choose Check installed app first. Update is enabled only for a newer verified package.';
   async function update(e) {
     if (!e.isTrusted || !navigator.userActivation.isActive || !document.hasFocus()) return;
     const install = e.currentTarget === apply;
     if (check.disabled || (install && !available)) return;
     const target = install ? available : '';
     available = '';
+    activate.hidden = true;
     check.disabled = apply.disabled = true;
     status.textContent = install ? 'Waiting for desktop approval…' : 'Checking local installation…';
     try {
       const response = await fetch(chrome.runtime.getURL('solcrypt-managed.json'), { cache: 'no-store' });
       if (!response.ok) throw new Error();
       const { Token, Version } = await response.json();
-      if (!/^[0-9a-f]{64}$/.test(Token) || Version !== version) throw new Error();
+      if (!/^[0-9a-f]{64}$/.test(Token) || !/^\d+\.\d+\.\d+$/.test(Version) || (install && Version !== version)) throw new Error();
       const result = await chrome.runtime.sendNativeMessage('app.solcrypt.update',
-        { request: [install ? 'apply' : 'check', Token, version, target] });
+        { request: [install ? 'apply' : 'check', Token, Version, target] });
       if (!/^\d+\.\d+\.\d+$/.test(result?.version)) throw new Error();
-      if (!install && result.status === 'available') {
+      if (!install && result.status === 'current' && result.version === Version && Version !== version) {
+        status.textContent = 'Running ' + version + '. Verified on disk ' + Version + '. Reload to activate it, then reopen your sites.';
+        activate.hidden = false;
+      } else if (!install && result.status === 'available' && Version === version) {
         available = result.version;
         status.textContent = 'Running ' + version + '. Installed app offers ' + available + '.';
         apply.disabled = false;
       } else if (!install && result.status === 'current' && result.version === version) {
-        status.textContent = 'Up to date with the installed app · ' + version;
+        status.textContent = 'Up to date with the installed app · ' + version + '. Automatic refresh ' + (result.automatic === 'true' ? 'on.' : 'off.');
       } else if (install && result.status === 'installed' && result.version === target) {
         status.textContent = 'Installed ' + target + '. Reloading…';
         chrome.runtime.reload();

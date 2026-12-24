@@ -172,6 +172,8 @@ function drawSettings(focus) {
       <div class="group browser-setup">
         <div class="opt col">
           <label>Browser <select id="ext-browser"><option value="brave">Brave</option><option value="chromium">Chromium</option><option value="chrome">Chrome</option></select></label>
+          <label><input type="checkbox" id="desktop-auto"> Automatically refresh the managed folder when the signed Linux app starts after an upgrade</label>
+          <small>This choice applies to the shared folder. Leave unchecked and confirm setup to turn it off. Reload SolCrypt in the browser or restart it to activate a new version.</small>
           <button type="button" class="primary" data-s="desktop">Install or update extension</button>
           <small id="desktop-status" role="status"></small>
           <div id="desktop-result" hidden>
@@ -181,7 +183,7 @@ function drawSettings(focus) {
             <button type="button" data-s="copy-folder">Copy folder path</button>
             <p><b>Already using this folder?</b> Click Reload on the SolCrypt extension card. Check the version and use Extension options → Test connection.</p>
           </div>
-          <small>Linux desktop · Requires Zenity or KDialog. In KDialog, select Approve once and press OK. The browser controls installation and reload. Firefox requires a signed XPI for permanent installation.</small>
+          <small>Linux desktop · Approve the separate local review. If no dialog utility is available, the desktop opens a private SolCrypt approval document. In KDialog, select Approve once and press OK. The browser controls installation and reload. Firefox requires a signed XPI for permanent installation.</small>
         </div>
         <details class="manual-setup">
         <summary>Manual setup and connection help</summary>
@@ -367,7 +369,7 @@ async function desktopSetup(button) {
     desktop_validation: 'The managed folder failed validation or contains a newer version. Existing files were preserved.',
     unauthorized: 'Check your master password and try again.',
     forbidden: 'Setup expired or the local owner check failed. Reopen Settings on this computer and retry.',
-    dialog: 'Install KDialog or Zenity once using your graphical package manager, then retry. SolCrypt needs a separate desktop confirmation.',
+    dialog: 'Install KDialog, Zenity or xdg-utils through your graphical package manager if none is available. SolCrypt needs a separate desktop confirmation.',
   };
   const request = async mode => {
     const response = await fetch('/desktop-ticket', {method:'POST', mode:'same-origin', credentials:'omit',
@@ -380,18 +382,19 @@ async function desktopSetup(button) {
     await request('check');
     if (!alive() || !button.isConnected) return;
     status.textContent = '';
+    const automatic = $('desktop-auto').checked;
     const password = await askPassword('Prepare extension for ' + (browser === 'brave' ? 'Brave' : 'Chromium'),
       'Confirm your master password. Then approve the separate prompt on this desktop.', 'Continue');
     if (!password || !alive() || !button.isConnected) return;
     status.textContent = 'Waiting for desktop confirmation…';
     const response = await request('prepare');
     if (!alive() || !button.isConnected) return;
-    const result = await rp('desktop_extension', {browser, password, ticket:await response.text()});
+    const result = await rp('desktop_extension', {browser, automatic, password, ticket:await response.text()});
     if (!alive() || !button.isConnected) return;
     $('desktop-path').textContent = result.path;
     $('desktop-page').textContent = $('ext-page').textContent;
     $('desktop-result').hidden = false;
-    status.textContent = result.version + ' ready on disk. Finish in your browser.';
+    status.textContent = result.version + ' ready on disk. Automatic refresh ' + (automatic ? 'on' : 'off') + '. Activate in Brave or Chromium by reloading SolCrypt. For a legacy helper, choose Connect signed helper in Extension options.';
   } catch (e) {
     if (alive()) status.textContent = Object.hasOwn(help,e?.message) ? help[e.message] :
       Object.hasOwn(help,e?.code) ? help[e.code] : 'Could not reach desktop setup. Check the local Sol app and reopen Settings.';

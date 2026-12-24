@@ -16,6 +16,7 @@ import (
 
 var dialogAvailable func() bool
 var prepare func(context.Context, string, func() bool) (string, error)
+var refreshExtension func()
 var desktop func([]string) error
 
 func main() {
@@ -30,6 +31,9 @@ func main() {
 	api, err := sol.FromEnv()
 	if err != nil {
 		log.Fatal(err)
+	}
+	if refreshExtension != nil {
+		refreshExtension()
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

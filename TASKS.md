@@ -352,3 +352,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Report strong biometric status and preserve enrollment on transient Keystore errors. Both production Primal paths passed again in job 159121917979. Leave production assets outside routine CI.
 - Diagnose missing bridge separately from missing host access. Verify the exact active origin in the real Brave toolbar popup.
 - Test preserved standalone 0.3.6 registration with a parallel signed app alias. Add owner-only script-free local review for Linux desktops with xdg-open and no dialog utility.
+- Opt in to signed managed-folder refresh at startup. Test rollback, tamper and disable, activate from Options and exercise private approval in installed Brave.

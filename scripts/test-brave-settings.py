@@ -33,6 +33,7 @@ def setup(browser, version, deny=False, legacy=False):
     ui.locator('[data-view="settings"]').first.click()
     button = ui.locator('[data-s=desktop]')
     assert button.is_enabled()
+    ui.check('#desktop-auto')
     button.evaluate('b=>b.click()')
     assert not ui.locator('.dlg-form').count()
     if deny:
@@ -128,6 +129,15 @@ with sync_playwright() as pw:
             input=json.dumps(dict(password=password)).encode(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0: break
         time.sleep(1)
     else: raise AssertionError('app upgrade')
+    assert json.loads((managed/'manifest.json').read_text())['version']=='0.3.1'
+    activate=b.new_page()
+    activate.goto(extension)
+    activate.click('#check-update')
+    activate.locator('#activate:visible').wait_for()
+    activate.click('#activate')
+    manager.wait_for_timeout(1800)
+    verify(b,'0.3.1')
+    print('PASS opted-in folder advanced before opening Settings and activated from Options',flush=True)
     # A real pre-Nostr helper can ping and fetch status. Leave the old
     # standalone registration and binary in place throughout repair.
     import hashlib,tarfile,io

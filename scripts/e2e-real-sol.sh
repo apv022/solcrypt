@@ -59,6 +59,7 @@ channel_app() {
 channel_app "$ROOT/build/solcrypt-app" "$T/channel"
 
 if [[ -n "${UPDATE_CHROME:-}" ]]; then
+    (cd "$ROOT" && PATH="$(dirname "$UPDATE_PYTHON"):$PATH" SOLCRYPT_REVIEW_BROWSER="$UPDATE_BRAVE" go test -count=1 -run TestFileReview ./cmd/solcrypt)
     mkdir "$T/next"
     (cd "$ROOT" && git archive HEAD | tar -xC "$T/next")
     (cd "$T/next" && sed -i 's/"version": "0.3.0"/"version": "0.3.1"/' app.json extension/manifest.json &&

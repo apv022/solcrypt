@@ -18,6 +18,7 @@ import (
 
 func init() {
 	prepare = prepareDesktop
+	refreshExtension = refreshInstalled
 	dialogAvailable = func() bool { return dialogPath() != "" }
 }
 
@@ -119,6 +120,15 @@ func prepareDesktop(ctx context.Context, browser string, active func() bool) (st
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	text := "Prepare SolCrypt " + v + " for " + browser + " in your home folder and register its local vault and update helpers? A recognized older helper stays installed alongside the signed app helper. Only approve if you just clicked Install or update in SolCrypt Settings."
+	automatic := solcrypt.AutomaticRequested(ctx)
+	if automatic {
+		if _, err := os.Lstat(helper); !errors.Is(err, os.ErrNotExist) {
+			return "", solcrypt.DesktopStage("desktop_helper")
+		}
+		text += " Enable future automatic refresh of the shared managed folder from signed app upgrades until disabled. Brave or Chromium controls activation."
+	} else {
+		text += " Automatic folder refresh will be off."
+	}
 	if !active() || !desktopConsent(ctx, "SolCrypt extension", text) || !active() {
 		return "", solcrypt.DesktopStage("desktop_consent")
 	}
@@ -174,6 +184,9 @@ func prepareDesktop(ctx context.Context, browser string, active func() bool) (st
 		return "", solcrypt.DesktopStage("desktop_registration")
 	}
 	if change && stage(root, v, f, parent) != nil {
+		return "", solcrypt.DesktopStage("desktop_permission")
+	}
+	if !active() || setAutomatic(root, automatic) != nil {
 		return "", solcrypt.DesktopStage("desktop_permission")
 	}
 	return path, nil
