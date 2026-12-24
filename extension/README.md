@@ -170,8 +170,11 @@ Unlock the local SolCrypt vault, open the HTTPS site in a regular browser
 window and select browser extension login. Check the exact origin in the
 SolCrypt window, choose your public identity, enter your vault password
 there and press **Approve once**. Never enter it on the site. Closing the
-window denies the request. Only a public key, a kind 0 profile or a kind 1
-note can be approved here. Each decision expires within a minute. Sites may
+window denies the request. Review a public key, profile (0), note (1), reaction (7), event comment
+(1111) or article (30023). Choosing a preferred key never skips confirmation.
+Denying an operation for ten minutes covers every identity for that origin
+and operation or kind. Open **Settings → Nostr → Review → Reset to ask**
+to remove a choice. Locking the vault clears these temporary choices. Each decision expires within a minute. Sites may
 give up sooner. Primal web source 17de99fb races login against three seconds
 and retries, with an eight-second timeout on its signer call.
 

@@ -346,3 +346,5 @@ with the installed signed app, retaining separate entry paths for vault and upda
 ### Signer permissions
 - Separate password fallback from enabled biometric approvals. Correlate even locked rejections by valid request ID. Exercise installed Amethyst and the fixture without password controls.
 - Compare Amber db6bce79 intent permission lookup and expiry. Keep client and key scopes exact. Never bypass fresh authentication, preapprove a permissions extra, or change vault format.
+- Exercise temporary operation denials and preferred identities on both platforms. Check kind 7, 1111 and 30023 validation without extending NIP-46. Retain explicit authentication for each decision.
+- Verify physical GrapheneOS fingerprint enrollment and real relay publication separately. No public uploads, payment authority, background approvals or message decryption in this pass.

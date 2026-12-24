@@ -10,6 +10,7 @@ const messages = {
   busy: 'Finish the other pending approval first.',
   locked: 'Unlock this computer’s SolCrypt vault, then retry.',
   identity: 'No matching Nostr identity. Check Identities in this computer’s unlocked vault.',
+  muted: 'Temporarily denied. Reset in SolCrypt Settings → Nostr → Review.',
   blocked: 'This site is blocked in the vault. No approval window will open.',
   refused: 'The request was refused. Check the requested method and the local owner session.',
   incompatible: 'Update the signed desktop app and native host, then reload the extension.',

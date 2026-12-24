@@ -25,6 +25,7 @@ def prompts(browser,site,password,expected=None):
         assert p.locator('input[type=radio]').evaluate_all('(xs,k)=>xs.some(x=>x.value===k)',expected)
         key=expected
     p.locator('input[type=radio][value="'+key+'"]').check()
+    p.check('#remember')
     assert approve(p)==key
     site.evaluate('history.replaceState({}, "", "/login")')
     print('PASS same-document login route retained',flush=True)
@@ -32,6 +33,8 @@ def prompts(browser,site,password,expected=None):
     site.bring_to_front()
     site.wait_for_timeout(2800)
     p=ask('nostr.getPublicKey()')
+    assert p.locator('input[type=radio]:checked').input_value()==key
+    assert not p.is_checked('#remember')
     p.click('#deny')
     assert site.evaluate('window.resultKey') is None
     site.bring_to_front()
@@ -48,3 +51,15 @@ def prompts(browser,site,password,expected=None):
     p.close()
     assert site.evaluate('window.resultKey') is None
     print('PASS installed NIP-07 popup, origin, public key, denial, signed note, wallet rejection and close',flush=True)
+
+    site.bring_to_front()
+    site.wait_for_timeout(2800)
+    reaction='nostr.signEvent({kind:7,tags:[["e","a".repeat(64)],["p","b".repeat(64)]],created_at:Math.floor(Date.now()/1000),content:"+"})'
+    p=ask(reaction)
+    assert 'reaction' in p.inner_text('#operation')
+    p.click('#mute')
+    assert site.evaluate('window.resultKey') is None
+    site.bring_to_front()
+    site.wait_for_timeout(2800)
+    assert site.evaluate(reaction+'.then(()=>false,()=>true)')
+    print('PASS per-origin preference still prompts and reaction denial persists within session',flush=True)

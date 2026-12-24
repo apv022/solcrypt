@@ -80,7 +80,7 @@ func fields(raw string, allowed ...string) bool {
 func parseNote(raw string, now time.Time) (note, error) {
 	var n note
 	if !fields(raw, "kind", "created_at", "tags", "content", "pubkey") || json.Unmarshal([]byte(raw), &n) != nil ||
-		n.Kind != 1 && n.Kind != 0 || n.Created < now.Unix()-300 || n.Created > now.Unix()+30 || n.Tags == nil || len(n.Tags) > 32 ||
+		n.Kind != 1 && n.Kind != 0 && n.Kind != 7 && n.Kind != 1111 && n.Kind != 30023 || n.Created < now.Unix()-300 || n.Created > now.Unix()+30 || n.Tags == nil || len(n.Tags) > 32 ||
 		n.Content == "" || len(n.Content) > 4096 || !visible(n.Content) || n.Pub != "" && keyName(n.Pub) == "" {
 		return note{}, denied
 	}
@@ -92,6 +92,31 @@ func parseNote(raw string, now time.Time) (note, error) {
 			if s == "" || len(s) > 512 || !visible(s) {
 				return note{}, denied
 			}
+		}
+	}
+	if n.Kind == 7 || n.Kind == 1111 || n.Kind == 30023 {
+		refs := map[string]int{}
+		for _, t := range n.Tags {
+			switch t[0] {
+			case "e", "p", "E", "P":
+				if len(t) < 2 || keyName(t[1]) == "" {
+					return note{}, denied
+				}
+			case "k", "K":
+				if len(t) != 2 || !regexp.MustCompile(`^[0-9]{1,5}$`).MatchString(t[1]) {
+					return note{}, denied
+				}
+			case "d":
+				if len(t) != 2 || len(t[1]) > 128 {
+					return note{}, denied
+				}
+			}
+			refs[t[0]]++
+		}
+		if n.Kind == 7 && (refs["e"] != 1 || refs["p"] != 1 || len(n.Content) > 64) ||
+			n.Kind == 1111 && (refs["e"] != 1 || refs["E"] != 1 || refs["K"] != 1 || refs["k"] != 1) ||
+			n.Kind == 30023 && refs["d"] != 1 {
+			return note{}, denied
 		}
 	}
 	if n.Kind == 0 {
@@ -139,6 +164,7 @@ type request struct {
 
 // All transitions are serialized by App.mu. No durable grant is created by approval.
 type signerState struct {
+	rules    map[[2]string]signerRule
 	blocking map[string]bool // Local refusal starts before the encrypted feed write.
 	remote   *bunker
 	pending  *request
@@ -155,6 +181,7 @@ func (s *signerState) cancelPending() {
 func (s *signerState) cancelAll() {
 	s.cancelPending()
 	s.recent = nil
+	s.rules = nil
 	s.blocking = nil
 	if s.remote != nil {
 		s.remote.cancel()
@@ -162,6 +189,11 @@ func (s *signerState) cancelAll() {
 	}
 }
 func (s *signerState) cancelClient(client string) {
+	for k := range s.rules {
+		if k[0] == client {
+			delete(s.rules, k)
+		}
+	}
 	if s.remote != nil && s.remote.client == client {
 		s.remote.cancel()
 		s.remote = nil
@@ -206,7 +238,7 @@ func (a *App) enqueue(ctx context.Context, client, method, id, raw string, popup
 	switch method {
 	case "sign_event":
 		n, e := parseNote(raw, now)
-		if e != nil {
+		if e != nil || !popup && n.Kind != 0 && n.Kind != 1 {
 			return nil, denied
 		}
 		p.Event = &n
@@ -256,6 +288,10 @@ func (a *App) enqueue(ctx context.Context, client, method, id, raw string, popup
 		// cancel the same pending slot, including during reauthentication.
 		defer a.mu.Unlock()
 		keys := a.review().Keys
+		rule := s.rules[[2]string{client, p.scope()}]
+		if rule.Muted {
+			return nil, sol.Errorf("forbidden", "nostr_muted")
+		}
 		if len(keys) == 0 {
 			return nil, sol.Errorf("forbidden", "nostr_no_identity")
 		}
@@ -269,7 +305,7 @@ func (a *App) enqueue(ctx context.Context, client, method, id, raw string, popup
 				s.cancelPending()
 			}
 		})
-		return reviewState{Pending: p, Keys: keys}, nil
+		return reviewState{Pending: p, Keys: keys, Preferred: rule.Preferred}, nil
 	}
 	expired := make(chan struct{})
 	stop := a.clock.AfterFunc(requestTTL, func() { close(expired) })
@@ -332,6 +368,9 @@ func (a *App) approve(ctx context.Context, st *vault.State, vk []byte, in ownerI
 	}
 	p.resolved = true
 	if p.popup {
+		if in.Remember {
+			a.signer.remember(p, in.Key, a.now())
+		}
 		a.signer.cancelPending()
 		return out, nil
 	}

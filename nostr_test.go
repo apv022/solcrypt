@@ -412,3 +412,56 @@ func TestPopupReadiness(t *testing.T) {
 		a.lock()
 	}
 }
+
+func TestScopedBrowserRules(t *testing.T) {
+	e := newEnv(t)
+	a := e.a1
+	pub := createTestIdentity(t, a)
+	const decision = "solcrypt.nostr_decision"
+	request := func(client string) map[string]any {
+		return map[string]any{"origin": client, "id": vault.RandomHex(16), "method": "get_public_key", "popup": true}
+	}
+	start := func(client string, preferred string) string {
+		r := call(t, a, requester, request(client)).obj(t)
+		if r["Preferred"] != preferred {
+			t.Fatal("wrong key preference")
+		}
+		return r["Pending"].(map[string]any)["Token"].(string)
+	}
+	call(t, a, decision, map[string]any{"op": "approve", "token": start(site, ""), "key": pub, "password": pw, "remember": true})
+	token := start(site, pub)
+	if raw(a, decision, map[string]any{"op": "approve", "token": token, "key": pub}, opts{}).code == 200 {
+		t.Fatal("skipped authentication")
+	}
+	call(t, a, owner, map[string]string{"op": "forget", "client": site, "key": "get_public_key", "password": pw})
+	if raw(a, decision, map[string]string{"op": "approve", "token": token, "key": pub, "password": pw}, opts{}).code == 200 {
+		t.Fatal("revoked preference left ticket active")
+	}
+	mute := func() { call(t, a, decision, map[string]any{"op": "deny", "token": start(site, ""), "remember": true}) }
+	mute()
+	if expectErr(t, raw(a, requester, request(site), opts{}), 403, "forbidden") != "nostr_muted" {
+		t.Fatal("mute")
+	}
+	call(t, a, decision, map[string]string{"op": "deny", "token": start("https://other.example", "")})
+	e.clk.advance(10 * time.Minute)
+	mute()
+	a.lock()
+	call(t, a, "solcrypt.unlock", map[string]string{"password": pw})
+	call(t, a, decision, map[string]string{"op": "deny", "token": start(site, "")})
+}
+
+func TestPublicSocialKinds(t *testing.T) {
+	k := strings.Repeat("a", 64)
+	for kind, tags := range map[int][][]string{7: {{"e", k}, {"p", k}}, 1111: {{"E", k}, {"e", k}, {"K", "1"}, {"k", "1"}}, 30023: {{"d", "article"}}} {
+		for _, valid := range []bool{true, false} {
+			if !valid {
+				tags = tags[1:]
+			}
+			b, _ := json.Marshal(note{Kind: kind, Tags: tags, Content: "+", Created: 1000})
+			n, err := parseNote(string(b), time.Unix(1000, 0))
+			if (err == nil) != valid || valid && n.Kind != kind {
+				t.Fatalf("kind %d", kind)
+			}
+		}
+	}
+}

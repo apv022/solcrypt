@@ -242,7 +242,8 @@ public final class Nostr {
         Map<String,Object> event = Json.obj(Json.parse(raw, true));
         boolean emptyList = profileFollowup && event != null && Long.valueOf(10011).equals(event.get("kind"));
         boolean upload = event != null && Long.valueOf(24242).equals(event.get("kind"));
-        require(event != null && (upload || emptyList || Long.valueOf(0).equals(event.get("kind")) || Long.valueOf(1).equals(event.get("kind"))) && event.get("created_at") instanceof Long);
+        boolean social = event != null && Arrays.asList(7L,1111L,30023L).contains(event.get("kind"));
+        require(event != null && (social || upload || emptyList || Long.valueOf(0).equals(event.get("kind")) || Long.valueOf(1).equals(event.get("kind"))) && event.get("created_at") instanceof Long);
         long created = (Long) event.get("created_at");
         require(created >= now - 300 && created <= now + 30);
         if (emptyList) require("".equals(event.get("content")));
@@ -254,6 +255,21 @@ public final class Nostr {
             List<Object> parts = Json.arr(tag);
             require(parts != null && !parts.isEmpty() && parts.size() <= 8);
             for (Object part : parts) visible(part, 512);
+        }
+        if (social) {
+            List<String> names = new java.util.ArrayList<>();
+            for (Object tag : tags) {
+                List<Object> parts = Json.arr(tag);
+                String name = (String) parts.get(0);
+                names.add(name);
+                if (name.matches("[epEP]")) require(parts.size() >= 2 && ((String) parts.get(1)).matches("[a-f0-9]{64}"));
+                if (name.matches("[kK]")) require(parts.size() == 2 && ((String) parts.get(1)).matches("[0-9]{1,5}"));
+                if (name.equals("d")) require(parts.size() == 2 && ((String) parts.get(1)).getBytes(StandardCharsets.UTF_8).length <= 128);
+            }
+            long kind = (Long) event.get("kind");
+            String[] needed = kind == 7 ? new String[]{"e","p"} : kind == 1111 ? new String[]{"e","E","k","K"} : new String[]{"d"};
+            for (String name : needed) require(java.util.Collections.frequency(names, name) == 1);
+            if (kind == 7) visible(event.get("content"), 64);
         }
         if (upload) {
             visible(event.get("content"), 512);

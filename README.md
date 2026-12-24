@@ -138,6 +138,18 @@ Amethyst can ask separately to erase public social proofs. Decline if you want t
 keep them. A Lightning address in a profile is public and unverified. No payment
 is made. Use the password after enrollment changes and enable biometrics again.
 
+**Settings → Nostr → Nostr approvals and biometrics** also opens the approval
+settings on Android. Biometric vault unlock is separate. When approvals are
+enabled, tap **Approve once with biometrics** after review. Password entry
+stays hidden until you select **Use password or block app** or authentication
+is unavailable. A locked vault rejects the request. Unlock and retry.
+
+The Android signer and extension can remember a preferred identity or deny
+one operation for ten minutes or until lock. Denials apply to all identities
+for that app or site and event kind. Reset choices under **Settings → Nostr**
+on Android or **Settings → Nostr → Review** on desktop. Each signature still
+requires your review and authentication. Login grants no extra permissions.
+
 ## Browser extension
 
 **Brave or Chromium on a local Linux desktop with the signed 0.3.11 app or later.**

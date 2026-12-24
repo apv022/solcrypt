@@ -426,7 +426,7 @@ pinned cryptography packages. Preserve the existing runtime, feeds and vault for
    or a verified 24133 author with a one-use pairing secret and separate transport key.
    Every site (even after XSS) and relay is hostile. Never trust requested permissions,
    client labels, relay URLs in events, callbacks, or page claims. Show the exact request in
-   owner UI. Allow public key, kind 0 and kind 1 with the limited Android exception below. No AUTH (22242), wallet, arbitrary hash,
+   owner UI. Allow public key and reviewed public kinds below, with limited Android exceptions. No AUTH (22242), wallet, arbitrary hash,
    private key, DM decryption or unknown operations. Never auto-approve on the provider.
 3. Invalidate pending work at lock, timeout, cancellation and revoke. Recheck after user
    interaction. Persist per-principal blocks in encrypted settings, independent of local
@@ -485,7 +485,7 @@ or unblocking action in this build. Revoke again on an independently restored va
   content with a new ID remains possible. Never approve an unexpected request.
   Approval release and revocation are serialized locally. A reply already passed to a
   transport cannot be recalled. No claim of instant revocation across disconnected devices.
-- Limit to kind 0 public profiles and plain kind 1 notes with nonempty content up to 4096 UTF-8 bytes, 32 tags,
+- Allow public profiles and notes (0 and 1). Interactive browser and Android signers also review reactions (7), event comments (1111) and replaceable articles (30023). Limit nonempty content up to 4096 UTF-8 bytes, 32 tags,
   8 nonempty strings per tag and bounded clock skew. No message crypto API, delegated
   signing, external identity claims, zap or wallet methods, relay authentication or secret export.
   Test fresh clients with dummy identities. Do not deploy to a live vault.
@@ -631,3 +631,27 @@ requires one digest, one positive size up to 20 MiB and a lifetime up to one
 hour. Reject extra capabilities, duplicate tags, mirroring without size, and
 generic HTTP authentication. The signer has no copy of the media to inspect.
 No upstream code was copied into these changes.
+
+
+### Interactive signer choices
+
+Reviewed [Amber at db6bce79](https://github.com/greenart7c3/Amber/tree/db6bce797535c958887f89270df46658807e407f)
+(MIT, copyright 2023 greenart7c3), including PermissionDecision.kt, IntentPermissionLookup.kt,
+ApplicationPermissionsEntity.kt, EditPermission.kt and IntentUtils.kt. SolCrypt implements
+the behavior independently. No Amber source, strings, assets or libraries were imported.
+Amber distinguishes app, account, event kind, NIP, encryption direction and relay.
+It can remember either decision with several expiry options. Its foreground refusal
+returns RESULT_OK with rejected and the request ID. Quartz routes the response by ID
+and has a 30-second default foreground timeout. A client may stop waiting first.
+
+A verified browser origin or Android package and signer certificate scopes each choice
+to the public-key operation or one event kind. A positive choice only selects the
+preferred identity. Every use requires a new user review and authentication. A temporary
+negative choice denies that scope for all identities. Reset, lock, restart and ten-minute
+expiry return to asking. A reset cancels the matching browser ticket and invalidates
+outstanding Android decisions. Active choices are visible on the local device. No
+event log, synced grants, new vault fields or change to permanent blocks. No blanket
+trust mode, background provider, relay authority or decryption. Login permissions are
+advisory only. Public article publication can supersede the same identifier. Reactions
+require one event and author reference. Comments support event roots and parents.
+NIP-46 and legacy callers retain the previous kind limits.

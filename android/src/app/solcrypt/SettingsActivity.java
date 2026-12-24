@@ -157,6 +157,20 @@ public class SettingsActivity extends BaseActivity {
         for (final String hex : v.nostrKeys()) {
             NostrIdentityActivity.controls(this, nostr, hex);
         }
+        final app.solcrypt.core.Session current = repo.session();
+        for (app.solcrypt.core.SignerChoices.Choice rule : current.choices.all(android.os.SystemClock.elapsedRealtime())) {
+            nostr.addView(Ui.text(this, rule.client + "\n" + rule.operation + "\n" +
+                    (rule.denied() ? "Temporarily denied" : "Confirm each time · preferred " + rule.preferred)
+                    + "\nExpires on lock or in " + Math.max(1, (rule.until - android.os.SystemClock.elapsedRealtime() + 59999)/60000) + " min", 16, R.color.text), Ui.matchWrap(this, 16));
+            Button reset = Ui.flat(this, "Reset to ask");
+            reset.setFilterTouchesWhenObscured(true);
+            reset.setOnClickListener(new View.OnClickListener() { public void onClick(View b) {
+                if (!isResumedNow() || !hasWindowFocus() || current != repo.session() || repo.vault() == null) return;
+                current.choices.reset(rule);
+                refresh();
+            }});
+            nostr.addView(reset);
+        }
         LinearLayout sec = section(col, "Security");
         if (Bio.supported(this)) {
             final Switch bio = new Switch(this);

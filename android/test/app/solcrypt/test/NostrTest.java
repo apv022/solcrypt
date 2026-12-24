@@ -14,6 +14,21 @@ import org.bouncycastle.crypto.signers.BIP340Signer;
 
 final class NostrTest {
     static void register(String root) {
+        T.test("Signer application choices are scoped and expire", () -> {
+            T.check(SignerChoices.requested("[{\"type\":\"sign_event\",\"kind\":22242},{\"type\":\"nip44_decrypt\"}]")
+                .contains("sign_event kind 22242"), "display requested scopes");
+            T.throwsA(SecurityException.class, () -> SignerChoices.requested("{}"), "invalid permission list");
+            SignerChoices c = new SignerChoices();
+            c.remember("app:cert","sign_event kind 1",null,0);
+            T.check(c.lookup("app:cert","sign_event kind 1",1).denied(), "muted");
+            T.check(c.lookup("app:other","sign_event kind 1",1) == null, "certificate");
+            T.check(c.lookup("app:cert","sign_event kind 7",1) == null, "kind");
+            T.check(c.all(600000).isEmpty(), "expiry");
+            c.remember("app:cert","get_public_key","key",610000);
+            long generation = c.generation();
+            c.reset(c.all(610001).get(0));
+            T.check(c.generation() != generation && c.all(610001).isEmpty(), "reset");
+        });
         T.test("All official BIP340 signing and verification vectors", () -> {
             List<String> rows = Files.readAllLines(Paths.get(root, "testdata/bip340.csv"));
             T.check(rows.size() == 19, "vector count");
@@ -63,6 +78,16 @@ final class NostrTest {
             T.check(signed.contains(pub), "signed");
             T.check(!signed.equals(Nostr.sign(s, pub, note, 1000)), "fresh signing randomness");
             T.throwsA(IllegalArgumentException.class, () -> Nostr.backup(s, pub, "🌿🌿🌿🌿🌿🌿"), "short Unicode passphrase");
+            for (int kind : new int[]{7,1111,30023}) {
+                List<List<String>> refs = kind == 7 ? Arrays.asList(Arrays.asList("e",pub), Arrays.asList("p",pub))
+                    : kind == 1111 ? Arrays.asList(Arrays.asList("e",pub), Arrays.asList("E",pub), Arrays.asList("k","1"), Arrays.asList("K","1"))
+                    : Arrays.asList(Arrays.asList("d","article"));
+                String social = Json.write(Json.map("kind",kind,"created_at",1000,"content","+","tags",refs));
+                Map<String,Object> result = Json.obj(Json.parse(Nostr.sign(s,pub,social,1000)));
+                T.check(Long.valueOf(kind).equals(result.get("kind")), "signed public kind");
+                String badSocial = Json.write(Json.map("kind",kind,"created_at",1000,"content","+","tags",Collections.emptyList()));
+                T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(badSocial,pub,1000), "missing target");
+            }
             String profile = Json.write(Json.map("name","demo","about","A public bio","display_name","Demo",
                 "picture","https://example.org/avatar","banner","https://example.org/banner","nip05","demo@example.org","lud16","test.pay@example.org"));
             List<List<String>> tags = Arrays.asList(Arrays.asList("name","demo"));

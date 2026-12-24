@@ -1,0 +1,48 @@
+package solcrypt
+
+import (
+	"strconv"
+	"time"
+)
+
+// Rules are local to one unlocked session. A preferred public key only
+// preselects a radio button. There is no automatic positive decision.
+type signerRule struct {
+	Client, Scope, Preferred string
+	Muted                    bool
+	Until                    time.Time
+}
+
+func (p *request) scope() string {
+	if p.Event != nil {
+		return "sign_event kind " + strconv.Itoa(p.Event.Kind)
+	}
+	return p.Method
+}
+
+func (s *signerState) prune(now time.Time) {
+	for k, r := range s.rules {
+		if !now.Before(r.Until) {
+			delete(s.rules, k)
+		}
+	}
+}
+
+// Caller holds App.mu. Scope and client always come from a validated ticket.
+func (s *signerState) remember(p *request, key string, now time.Time) {
+	if !p.popup || !now.Before(p.until) {
+		return
+	}
+	s.prune(now)
+	if s.rules == nil {
+		s.rules = make(map[[2]string]signerRule)
+	}
+	k := [2]string{p.Client, p.scope()}
+	if _, exists := s.rules[k]; !exists && len(s.rules) >= 128 {
+		for old := range s.rules {
+			delete(s.rules, old)
+			break
+		}
+	}
+	s.rules[k] = signerRule{p.Client, p.scope(), key, key == "", now.Add(10 * time.Minute)}
+}

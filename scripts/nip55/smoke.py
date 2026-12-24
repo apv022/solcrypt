@@ -53,6 +53,9 @@ def enroll(number):
     shell('am','start','-W','-a','android.settings.FINGERPRINT_ENROLL' if number==1 else 'android.settings.FINGERPRINT_SETTINGS')
     for _ in range(18):
         nodes=ui()
+        if any(label(n) == "Pixel Launcher isn't responding" for n in nodes):
+            tap(next(n for n in nodes if label(n) == 'Wait'))
+            continue
         words=[label(n) for n in nodes if label(n) and n.get('password')!='true']
         print('Enrollment screen', [x[:35] for x in words if not re.search(r'\d',x)][:5],flush=True)
         if any(n.get('password')=='true' for n in nodes) or any('PIN' in x for x in words):
@@ -251,6 +254,13 @@ tap(scroll('^Approve once with password$'))
 report(True)
 print('PASS enrollment change invalidated signer and required password',flush=True)
 
+attempt('mute')
+find('Share a public key')
+tap(scroll('^Deny this operation'))
+report()
+attempt('muted')
+report()
+print('PASS caller-scoped remembered rejection with matching request ID',flush=True)
 shell('am','start','-W','-n','app.solcrypt/.MainActivity','--activity-clear-top')
 click('^Lock$')
 find('^Unlock$')

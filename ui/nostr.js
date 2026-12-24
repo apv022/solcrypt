@@ -125,6 +125,11 @@ async function run(op, { key, client, token }, file) {
       <button data-n="backup" data-key="${k.Hex}">Encrypted backup</button>
       ${p ? html`<button data-n="approve" data-token="${p.Token}" data-key="${k.Hex}">Approve once with this key</button>` : ''}
     </section>`)}
+    ${(r.Rules || []).map(rule => html`<section class="opt-text">
+      <strong>${rule.Client}</strong><p>${rule.Scope} · ${rule.Muted ? 'Denied for all identities' : 'Confirm every time with preferred identity ' + rule.Preferred}</p>
+      <p>Until lock or ${new Date(rule.Until).toLocaleTimeString()}</p>
+      <button data-n="forget" data-client="${rule.Client}" data-key="${rule.Scope}">Reset to ask</button>
+    </section>`)}
     ${(r.Recent || []).map(c => html`<p>Recently approved once · ${c}</p>
       <button data-n="revoke" data-client="${c}">Block future requests</button>`)}
     ${(r.Blocked || []).map(c => html`<p>Blocked · ${c}</p>`)}
