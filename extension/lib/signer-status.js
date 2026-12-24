@@ -3,6 +3,8 @@ const messages = {
   received: 'Checking the request with the local vault.',
   opening: 'Opening a separate approval window.',
   review: 'Check the separate SolCrypt approval window.',
+  late: 'Public key returned after 3 seconds. The site may have stopped waiting. If needed, retry login with public-key retries enabled.',
+  retried: 'Public key returned to a login retry. Check the site for sign-in status.',
   returned: 'Answer returned to the tab. If login failed, the site may have timed out.',
   origin: 'The browser could not confirm a matching top-level HTTPS page. Retry after loading finishes.',
   focus: 'Use the active tab in a focused, regular browser window.',

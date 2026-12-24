@@ -60,7 +60,9 @@ def login(b,password,guest):
     page.locator('input[type=radio]').first.check()
     page.wait_for_timeout(11500)
     page.fill('#password',password)
-    page.click('#allow')
+    page.click('#retry')
+    site.wait_for_function('k=>localStorage.pubkey===k',arg=key,timeout=10000)
+    assert site.evaluate("localStorage.loginType==='extension'")
     site.wait_for_timeout(5000)
     print('Delayed production login',site.evaluate('k=>localStorage.pubkey===k',key),'extra prompts',len([x for x in b.pages if '/popup/approval.html' in x.url]),flush=True)
     return site

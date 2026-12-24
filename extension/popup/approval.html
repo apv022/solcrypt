@@ -25,6 +25,10 @@
 <fieldset id="keys"><legend>Public identity</legend></fieldset>
 <label><input type="checkbox" id="remember"> Use only this identity for this origin and operation for 10 minutes or until lock. Always review and authenticate.</label>
 <label>Vault master password<input id="password" type="password" autocomplete="off" spellcheck="false" maxlength="1024"></label>
+<div id="login" hidden>
+<p>Sites such as Primal may retry while you type. Allow up to six repeat reads of this public key on this page for 60 seconds. Locking the vault ends access. No signing or messages.</p>
+<button id="retry">Share public key and allow login retries</button>
+</div>
 <button id="allow" disabled>Approve once</button>
 <button id="deny">Deny</button>
 <button id="mute">Deny this operation for all identities on this site for 10 minutes or until lock</button>

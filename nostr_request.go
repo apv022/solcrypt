@@ -232,10 +232,14 @@ func validClient(client string) bool {
 	return e == nil && len(client) < 300 && u.Scheme == "https" && u.Hostname() != "" && client == "https://"+u.Host && u.User == nil && visible(client)
 }
 
+const loginRetry = "public key login retries"
+
+var retryToken = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
 func (a *App) nostrRequest(ctx context.Context, c sol.Call) (any, error) {
 	var in struct {
-		Origin, Method, ID, Event string
-		Popup                     bool
+		Origin, Method, ID, Event, Retry string
+		Popup                            bool
 	}
 	if !a.localHuman(c) || len(c.Args) > 32768 || c.Decode(&in) != nil || !strings.HasPrefix(in.Origin, "https://") || !validClient(in.Origin) || len(in.ID) != 32 {
 		return nil, denied
@@ -243,14 +247,17 @@ func (a *App) nostrRequest(ctx context.Context, c sol.Call) (any, error) {
 	if _, e := hex.DecodeString(in.ID); e != nil || strings.ToLower(in.ID) != in.ID || in.Method != "sign_event" && in.Method != "get_public_key" {
 		return nil, denied
 	}
-	return a.enqueue(ctx, in.Origin, in.Method, in.ID, in.Event, in.Popup)
+	if in.Retry != "" && (!in.Popup || in.Method != "get_public_key" || !retryToken.MatchString(in.Retry)) {
+		return nil, denied
+	}
+	return a.enqueue(ctx, in.Origin, in.Method, in.ID, in.Event, in.Popup, in.Retry)
 }
 
 func (a *App) queue(ctx context.Context, client, method, id, raw string) (any, error) {
-	return a.enqueue(ctx, client, method, id, raw, false)
+	return a.enqueue(ctx, client, method, id, raw, false, "")
 }
 
-func (a *App) enqueue(ctx context.Context, client, method, id, raw string, popup bool) (any, error) {
+func (a *App) enqueue(ctx context.Context, client, method, id, raw string, popup bool, retry string) (any, error) {
 	if err := a.fresh(ctx); err != nil {
 		return nil, denied
 	}
@@ -330,6 +337,27 @@ func (a *App) enqueue(ctx context.Context, client, method, id, raw string, popup
 		if len(keys) == 0 {
 			return nil, sol.Errorf("forbidden", "nostr_no_identity")
 		}
+		if retry != "" {
+			// A retry can only repeat the public disclosure. No private key read,
+			// signature, new grant, or extension of the deadline.
+			k := [2]string{client, loginRetry}
+			grant, ok := s.rules[k]
+			if !ok || grant.receipt != retry || grant.remaining < 1 || !a.now().Before(grant.Until) {
+				return nil, denied
+			}
+			for _, key := range keys {
+				if key.Hex == grant.Preferred {
+					grant.remaining--
+					if grant.remaining == 0 {
+						delete(s.rules, k)
+					} else {
+						s.rules[k] = grant
+					}
+					return map[string]string{"public": key.Hex, "id": id}, nil
+				}
+			}
+			return nil, denied
+		}
 		p.popup = true
 		p.ctx = context.Background()
 		s.pending = p
@@ -408,6 +436,16 @@ func (a *App) approve(ctx context.Context, st *vault.State, vk []byte, in ownerI
 	if p.popup {
 		if in.Remember {
 			a.signer.remember(p, in.Key, a.now())
+		}
+		if p.Method == "get_public_key" {
+			key := [2]string{p.Client, loginRetry}
+			delete(a.signer.rules, key)
+			if in.Retry != "" && len(a.signer.rules) < 128 {
+				if a.signer.rules == nil {
+					a.signer.rules = make(map[[2]string]signerRule)
+				}
+				a.signer.rules[key] = signerRule{Client: p.Client, Scope: loginRetry, Preferred: in.Key, Until: a.now().Add(time.Minute), receipt: in.Retry, remaining: 6}
+			}
 		}
 		a.signer.cancelPending()
 		return out, nil

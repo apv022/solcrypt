@@ -54,4 +54,5 @@ done
 adb unroot
 adb wait-for-device
 adb shell am instrument -w test.nip55/app.solcrypt.Seed
+javac -cp ../../android/build/bcprov-jdk15to18-1.87.jar verify/CheckUpload.java
 python3 smoke.py

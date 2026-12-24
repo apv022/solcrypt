@@ -75,6 +75,7 @@ func readKey(st *vault.State, vk []byte, pub string) (*btcec.PrivateKey, error) 
 }
 
 type ownerInput struct {
+	Retry                                                string
 	Remember                                             bool
 	Op, Password, Passphrase, Backup, Key, Token, Client string
 	popup                                                bool
@@ -94,13 +95,16 @@ func (a *App) ownerOperation(ctx context.Context, c sol.Call, popup bool) (any, 
 	if !a.localHuman(c) || len(c.Args) > 16384 || c.Decode(&in) != nil {
 		return nil, denied
 	}
+	if in.Retry != "" && (!popup || in.Op != "approve" || !retryToken.MatchString(in.Retry)) {
+		return nil, denied
+	}
 	if popup {
 		if in.Op != "approve" && in.Op != "deny" {
 			return nil, denied
 		}
 		a.mu.Lock()
 		p := a.signer.pending
-		match := p != nil && p.popup && p.Token == in.Token
+		match := p != nil && p.popup && p.Token == in.Token && (in.Retry == "" || p.Method == "get_public_key")
 		a.mu.Unlock()
 		if !match {
 			return nil, denied
@@ -130,6 +134,9 @@ func (a *App) ownerOperation(ctx context.Context, c sol.Call, popup bool) (any, 
 		defer a.mu.Unlock()
 		if a.st != st || a.signer.pending == nil || a.signer.pending.popup != popup || a.signer.pending.Token != in.Token {
 			return nil, denied
+		}
+		if popup && a.signer.pending.Method == "get_public_key" {
+			delete(a.signer.rules, [2]string{a.signer.pending.Client, loginRetry})
 		}
 		if popup && in.Remember {
 			a.signer.remember(a.signer.pending, "", a.now())
@@ -226,6 +233,9 @@ func (a *App) manageSigner(ctx context.Context, st *vault.State, vk []byte, in o
 			return nil, denied
 		}
 		delete(a.signer.rules, k)
+		if in.Key == "get_public_key" {
+			delete(a.signer.rules, [2]string{in.Client, loginRetry})
+		}
 		if p := a.signer.pending; p != nil && p.popup && p.Client == in.Client && p.scope() == in.Key {
 			a.signer.cancelPending()
 		}

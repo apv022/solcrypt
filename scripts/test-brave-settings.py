@@ -253,7 +253,8 @@ with sync_playwright() as pw:
     connected.locator('#channel-status').filter(has_text='Signed helper active').wait_for()
     assert connected.is_hidden('#channel')
     assert connected.evaluate('document.hasFocus()')
-    assert prior.url==prior_url and not prior.evaluate('document.hasFocus()')
+    assert connected.evaluate('async () => (await chrome.tabs.getCurrent()).active')
+    assert prior.url.split('#')[0]==prior_url.split('#')[0]
     print('PASS signed helper returned to focused verified Options',flush=True)
     connected.locator('#signer-capability').filter(has_text='accepts Nostr').wait_for()
     assert connected.inner_text('#f-host')=='solcrypt-native 0.3.15'

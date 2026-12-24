@@ -529,3 +529,68 @@ func TestPublicListsAndRepost(t *testing.T) {
 		check(6, refs, string(b), false)
 	}
 }
+
+func TestLoginRetryDisclosure(t *testing.T) {
+	e := newEnv(t)
+	a := e.a1
+	key := createTestIdentity(t, a)
+	const decision = "solcrypt.nostr_decision"
+	proof := vault.RandomHex(16)
+	req := func(token string) map[string]any {
+		return map[string]any{"method": "get_public_key", "origin": site, "id": vault.RandomHex(16), "popup": true, "retry": token}
+	}
+	approve := func(token string) {
+		r := call(t, a, requester, req("")).obj(t)
+		ticket := r["Pending"].(map[string]any)["Token"].(string)
+		call(t, a, decision, map[string]any{"op": "approve", "token": ticket, "key": key, "password": pw, "retry": token})
+	}
+	refuse := func(args map[string]any) {
+		t.Helper()
+		if raw(a, requester, args, opts{}).code == 200 {
+			t.Fatal("unexpected retry")
+		}
+	}
+	approve("")
+	refuse(req(proof))
+	approve(proof)
+	wrong := req(proof)
+	wrong["origin"] = "https://other.example"
+	refuse(wrong)
+	refuse(req(vault.RandomHex(16)))
+	wrong = req(proof)
+	wrong["method"] = "sign_event"
+	wrong["event"] = `{"kind":1,"tags":[],"content":"test","created_at":1000}`
+	refuse(wrong)
+	wrong = req(proof)
+	wrong["popup"] = false
+	refuse(wrong)
+	if raw(a, requester, req(proof), opts{peer: true}).code == 200 {
+		t.Fatal("remote disclosure")
+	}
+	review, _ := json.Marshal(call(t, a, owner, map[string]string{"op": "review"}).obj(t))
+	if bytes.Contains(review, []byte(proof)) {
+		t.Fatal("receipt exposed")
+	}
+	for i := 0; i < 6; i++ {
+		input := req(proof)
+		out := call(t, a, requester, input).obj(t)
+		if out["public"] != key || out["id"] != input["id"] || len(out) != 2 {
+			t.Fatal("answer")
+		}
+		refuse(input)
+	}
+	refuse(req(proof))
+	approve(proof)
+	e.clk.advance(time.Minute)
+	refuse(req(proof))
+	approve(proof)
+	call(t, a, owner, map[string]string{"op": "forget", "client": site, "key": loginRetry, "password": pw})
+	refuse(req(proof))
+	approve(proof)
+	a.lock()
+	call(t, a, "solcrypt.unlock", map[string]string{"password": pw})
+	refuse(req(proof))
+	approve(proof)
+	call(t, a, owner, map[string]string{"op": "revoke", "client": site, "password": pw})
+	refuse(req(proof))
+}

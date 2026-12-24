@@ -142,6 +142,8 @@ print('PASS separate Android package discovery, denial, login, browser rejection
 shell('settings','put','system','font_scale','1.0')
 shell('wm','density',200)
 time.sleep(2)
+import media_fixture
+media_fixture.seed(npub)
 shell('monkey','-p','com.vitorpamplona.amethyst','1')
 time.sleep(4)
 find('Login with SolCrypt',10)
@@ -175,8 +177,7 @@ tap(next(n for n in ui() if n['class']=='android.widget.EditText'))
 shell('input','text','offlinefixture')
 shell('input','keyevent',111)
 find('offlinefixture')
-# The unmodified release APK uses its HTTPS default server. The UID is
-# firewalled. Exercise its actual image picker and authorization offline.
+# Only the local upload fixture is reachable from the installed release APK.
 subprocess.run(['adb','push','../../extension/icons/icon-128.png','/sdcard/Pictures/fixture.png'],check=True)
 shell('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Pictures/fixture.png')
 time.sleep(2)
@@ -195,12 +196,14 @@ find('Authorize a Blossom upload',10)
 scroll('Any Blossom server')
 scroll('SHA-256')
 approve()
-# Public media hosts are deliberately unreachable. Finish the profile with
-# a reserved HTTPS test URL, not a public upload or a fabricated success.
-find('Failed to upload media',30)
-click('^Close$')
-print('PASS offline Amethyst photo picker and Blossom prompt, network blocked',flush=True)
-tap(scroll('Avatar URL'))
+assert media_fixture.uploaded.wait(25), 'No authorized loopback upload'
+scroll('127.0.0.1')
+print('PASS Amethyst accepted the local media descriptor',flush=True)
+# Keep local HTTP out of the public metadata policy. Use a reserved HTTPS
+# address for the separate profile signature, without uploading elsewhere.
+tap(scroll('127.0.0.1'))
+shell('input','keycombination','113','29')
+shell('input','keyevent','KEYCODE_DEL')
 shell('input','text','https://example.org/avatar.png')
 shell('input','keyevent',111)
 find('example.org/avatar.png')

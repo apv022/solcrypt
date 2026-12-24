@@ -126,7 +126,7 @@ async function run(op, { key, client, token }, file) {
       ${p ? html`<button data-n="approve" data-token="${p.Token}" data-key="${k.Hex}">Approve once with this key</button>` : ''}
     </section>`)}
     ${(r.Rules || []).map(rule => html`<section class="opt-text">
-      <strong>${rule.Client}</strong><p>${rule.Scope} · ${rule.Muted ? 'Denied for all identities' : 'Confirm every time with pinned identity ' + rule.Preferred}</p>
+      <strong>${rule.Client}</strong><p>${rule.Scope} · ${rule.Scope === 'public key login retries' ? 'Public key only for the approved page · ' + rule.Preferred : rule.Muted ? 'Denied for all identities' : 'Confirm every time with pinned identity ' + rule.Preferred}</p>
       <p>Until lock or ${new Date(rule.Until).toLocaleTimeString()}</p>
       <button data-n="forget" data-client="${rule.Client}" data-key="${rule.Scope}">Reset to ask</button>
     </section>`)}
