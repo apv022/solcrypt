@@ -1,0 +1,43 @@
+"""Only for the disposable, locally intercepted HTTPS pages in the two-browser CI test."""
+def prompts(browser,site,password,expected=None):
+    site.bring_to_front()
+    site.wait_for_function("!!window.nostr")
+    def ask(operation):
+        with browser.expect_page() as opened:
+            site.evaluate("window.resultKey = ("+operation+").catch(()=>null); undefined")
+        popup=opened.value
+        popup.wait_for_url("chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/popup/approval.html")
+        popup.locator('#allow:enabled').wait_for()
+        assert popup.inner_text('#origin') == site.evaluate('location.origin')
+        popup.bring_to_front()
+        return popup
+    def approve(popup):
+        popup.fill('#password',password)
+        popup.click('#allow')
+        return site.evaluate('window.resultKey')
+    p=ask('nostr.getPublicKey()')
+    key=p.locator('input[type=radio]').first.input_value()
+    if expected:
+        assert p.locator('input[type=radio]').evaluate_all('(xs,k)=>xs.some(x=>x.value===k)',expected)
+        key=expected
+    p.locator('input[type=radio][value="'+key+'"]').check()
+    assert approve(p)==key
+    site.bring_to_front()
+    site.wait_for_timeout(2800)
+    p=ask('nostr.getPublicKey()')
+    p.click('#deny')
+    assert site.evaluate('window.resultKey') is None
+    site.bring_to_front()
+    site.wait_for_timeout(2800)
+    p=ask('nostr.signEvent({kind:1,tags:[],created_at:Math.floor(Date.now()/1000),content:"<b>fixture</b>"})')
+    assert '<b>fixture</b>' in p.inner_text('#event') and not p.locator('#event b').count()
+    p.locator('input[type=radio][value="'+key+'"]').check()
+    event=approve(p)
+    assert event['pubkey']==key and event['content']=='<b>fixture</b>' and len(event['sig'])==128
+    site.bring_to_front()
+    site.wait_for_timeout(2800)
+    assert site.evaluate('nostr.signEvent({kind:23194,tags:[],created_at:Math.floor(Date.now()/1000),content:"wallet"}).then(()=>false,()=>true)')
+    p=ask('nostr.getPublicKey()')
+    p.close()
+    assert site.evaluate('window.resultKey') is None
+    print('PASS installed NIP-07 popup, origin, public key, denial, signed note, wallet rejection and close',flush=True)

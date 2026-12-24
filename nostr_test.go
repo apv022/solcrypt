@@ -341,3 +341,52 @@ func TestOwnerIdentityList(t *testing.T) {
 		}
 	}
 }
+
+func TestExtensionPrompt(t *testing.T) {
+	e := newEnv(t)
+	a := e.a1
+	pub := createTestIdentity(t, a)
+	const decision = "solcrypt.nostr_decision"
+	for _, op := range []string{"deny", "wrong", "timeout", "lock", "approve", "revoke"} {
+		in := map[string]any{"origin": site, "id": vault.RandomHex(16), "method": "get_public_key", "popup": true}
+		review := call(t, a, requester, in).obj(t)
+		token := review["Pending"].(map[string]any)["Token"].(string)
+		if call(t, a, owner, map[string]string{"op": "review"}).obj(t)["Pending"] != nil {
+			t.Fatal("cross-surface prompt")
+		}
+		args := map[string]string{"op": "approve", "token": token, "password": pw, "key": pub}
+		if raw(a, owner, args, opts{}).code == 200 || raw(a, decision, args, opts{dry: true}).code == 200 || raw(a, requester, in, opts{}).code == 200 {
+			t.Fatal("confused approval")
+		}
+		for _, bad := range []string{"create", "backup", "restore", "review", "revoke", "bunker"} {
+			if raw(a, decision, map[string]string{"op": bad, "token": token, "password": pw, "key": pub}, opts{}).code == 200 {
+				t.Fatal(bad)
+			}
+		}
+		switch op {
+		case "deny":
+			call(t, a, decision, map[string]string{"op": "deny", "token": token})
+		case "wrong":
+			args["password"] = "bad"
+			if raw(a, decision, args, opts{}).code == 200 {
+				t.Fatal("password")
+			}
+			call(t, a, decision, map[string]string{"op": "deny", "token": token})
+		case "timeout":
+			e.clk.advance(requestTTL)
+		case "lock":
+			a.lock()
+			call(t, a, "solcrypt.unlock", map[string]string{"password": pw})
+		case "approve":
+			var got string
+			if json.Unmarshal(call(t, a, decision, args).body, &got) != nil || got != pub {
+				t.Fatal("key mismatch")
+			}
+		case "revoke":
+			call(t, a, owner, map[string]string{"op": "revoke", "password": pw, "client": site})
+		}
+		if raw(a, decision, args, opts{}).code == 200 || raw(a, requester, in, opts{}).code == 200 {
+			t.Fatal("stale prompt")
+		}
+	}
+}

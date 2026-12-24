@@ -133,6 +133,7 @@ type request struct {
 	until                 time.Time
 	answer                chan any
 	resolved              bool
+	popup                 bool
 	ctx                   context.Context
 }
 
@@ -179,17 +180,24 @@ func validClient(client string) bool {
 }
 
 func (a *App) nostrRequest(ctx context.Context, c sol.Call) (any, error) {
-	var in struct{ Origin, Method, ID, Event string }
+	var in struct {
+		Origin, Method, ID, Event string
+		Popup                     bool
+	}
 	if !a.localHuman(c) || len(c.Args) > 32768 || c.Decode(&in) != nil || !strings.HasPrefix(in.Origin, "https://") || !validClient(in.Origin) || len(in.ID) != 32 {
 		return nil, denied
 	}
 	if _, e := hex.DecodeString(in.ID); e != nil || strings.ToLower(in.ID) != in.ID || in.Method != "sign_event" && in.Method != "get_public_key" {
 		return nil, denied
 	}
-	return a.queue(ctx, in.Origin, in.Method, in.ID, in.Event)
+	return a.enqueue(ctx, in.Origin, in.Method, in.ID, in.Event, in.Popup)
 }
 
 func (a *App) queue(ctx context.Context, client, method, id, raw string) (any, error) {
+	return a.enqueue(ctx, client, method, id, raw, false)
+}
+
+func (a *App) enqueue(ctx context.Context, client, method, id, raw string, popup bool) (any, error) {
 	if err := a.fresh(ctx); err != nil {
 		return nil, denied
 	}
@@ -225,6 +233,27 @@ func (a *App) queue(ctx context.Context, client, method, id, raw string) (any, e
 		return nil, denied
 	}
 	s.seen[replay] = now.Add(10 * time.Minute)
+	if popup {
+		// Only return the validated event and public identities to the trusted
+		// extension. The original HTTP call ends now. Lock and revoke still
+		// cancel the same pending slot, including during reauthentication.
+		defer a.mu.Unlock()
+		keys := a.review().Keys
+		if len(keys) == 0 {
+			return nil, denied
+		}
+		p.popup = true
+		p.ctx = context.Background()
+		s.pending = p
+		a.clock.AfterFunc(requestTTL, func() {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			if s.pending == p {
+				s.cancelPending()
+			}
+		})
+		return reviewState{Pending: p, Keys: keys}, nil
+	}
 	expired := make(chan struct{})
 	stop := a.clock.AfterFunc(requestTTL, func() { close(expired) })
 	defer stop()
@@ -260,7 +289,7 @@ func (a *App) approve(ctx context.Context, st *vault.State, vk []byte, in ownerI
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	p := a.signer.pending
-	if a.st != st || p == nil || p.resolved || p.ctx.Err() != nil || in.Token != p.Token || !a.now().Before(p.until) || st.SignerRecord(blockName(p.Client)) != "" || ctx.Err() != nil {
+	if a.st != st || p == nil || p.popup != in.popup || p.resolved || p.ctx.Err() != nil || in.Token != p.Token || !a.now().Before(p.until) || st.SignerRecord(blockName(p.Client)) != "" || ctx.Err() != nil {
 		return nil, denied
 	}
 	k, err := readKey(st, vk, in.Key)
@@ -285,6 +314,10 @@ func (a *App) approve(ctx context.Context, st *vault.State, vk []byte, in ownerI
 		a.signer.recent[p.Client] = true
 	}
 	p.resolved = true
+	if p.popup {
+		a.signer.cancelPending()
+		return out, nil
+	}
 	p.answer <- out
 	return true, nil
 }

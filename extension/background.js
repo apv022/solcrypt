@@ -272,18 +272,90 @@ chrome.alarms.onAlarm.addListener((a) => {
 
 // ---- messages -------------------------------------------------------------------------------
 
+// One active prompt. Only a validated, unlocked, unblocked request gets a
+// window. No website input contributes to the window URL or the decision.
+const reviewURL = chrome.runtime.getURL('popup/approval.html');
+let review = null;
+function endReview(r, result = null) {
+  if (review !== r) return;
+  review = null;
+  clearTimeout(r.timer);
+  if (!result && r.token) call('solcrypt.nostr_decision', { op:'deny', token:r.token }).catch(() => {});
+  if (r.windowId !== undefined) chrome.windows.remove(r.windowId).catch(() => {});
+  r.resolve({ result });
+}
+
+async function promptNostr(m, tab, origin) {
+  if (review || !tab.active || tab.incognito) return { result:null };
+  let resolve;
+  const finished = new Promise(done => { resolve = done; });
+  const r = review = { source:tab.id, origin, resolve };
+  r.timer = setTimeout(() => endReview(r), 60000);
+  try {
+    const now = Date.now();
+    const { nostrCooldown = [] } = await chrome.storage.session.get('nostrCooldown');
+    const recent = nostrCooldown.filter(x => now - x.at < 60000);
+    if (recent.length >= 8 || recent.some(x => x.origin === origin && now - x.at < 2500) ||
+        !(await chrome.windows.get(tab.windowId)).focused || review !== r) throw Error();
+    const { Pending:p, Keys:keys } = await call('solcrypt.nostr_request', {
+      origin, id:m.id, method:m.method, event:m.event, popup:true,
+    });
+    if (!p?.Token || p.Client !== origin || p.Method !== m.method) throw Error();
+    if (review !== r) {
+      await call('solcrypt.nostr_decision', { op:'deny', token:p.Token });
+      return finished;
+    }
+    r.token = p.Token;
+    r.data = { client:origin, method:p.Method, event:p.Event,
+      keys:keys.filter(k => !p.Event?.pubkey || p.Event.pubkey === k.Hex) };
+    if (!r.data.keys.length) throw Error();
+    await chrome.storage.session.set({ nostrCooldown:[...recent, {origin, at:now}] });
+    const source = await chrome.tabs.get(r.source);
+    if (!source.active || new URL(source.url).origin !== origin || review !== r) throw Error();
+    const w = await chrome.windows.create({ type:'popup', focused:true, width:500, height:730, url:'about:blank' });
+    if (review !== r) { await chrome.windows.remove(w.id); return finished; }
+    r.windowId = w.id;
+    r.tabId = w.tabs[0].id;
+    await chrome.tabs.update(r.tabId, { url:reviewURL });
+  } catch { endReview(r); }
+  return finished;
+}
+
+chrome.tabs.onUpdated.addListener((id, change) => {
+  if (review?.source === id && (change.url || change.status === 'loading')) endReview(review);
+});
+chrome.tabs.onRemoved.addListener(id => {
+  if (review && (id === review.source || id === review.tabId)) endReview(review);
+});
+chrome.runtime.onConnect.addListener(port => {
+  if (port.name !== 'nostr-review') return;
+  const r = review, s = port.sender;
+  if (!r || r.port || s.id !== chrome.runtime.id || s.url !== reviewURL || s.frameId !== 0 ||
+      !s.tab || s.tab.id !== r.tabId || s.tab.windowId !== r.windowId) { port.disconnect(); return; }
+  r.port = port;
+  port.onDisconnect.addListener(() => endReview(r));
+  port.postMessage(r.data);
+  port.onMessage.addListener(async ({ key, password }) => {
+    if (review !== r || r.busy) return;
+    r.busy = true;
+    try {
+      const source = await chrome.tabs.get(r.source);
+      if (!source.active || new URL(source.url).origin !== r.origin || !r.data.keys.some(k => k.Hex === key) ||
+          !(await chrome.windows.get(r.windowId)).focused || review !== r) throw Error();
+      const value = await call('solcrypt.nostr_decision', { op:'approve', token:r.token, key, password });
+      if (new URL((await chrome.tabs.get(r.source)).url).origin !== r.origin) throw Error();
+      endReview(r, value);
+    } catch { endReview(r); }
+  });
+});
+
 async function onContent(m, sender) {
   if (m.type === 'cs.nostr') {
     const origin = new URL(sender.url).origin;
     if (sender.frameId !== 0 || !sender.tab?.url || !origin.startsWith('https://') ||
         new URL(sender.tab.url).origin !== origin || (sender.origin !== undefined && sender.origin !== origin))
       throw new SolCryptError('forbidden', 'Top-level HTTPS required');
-    const result = await call('solcrypt.nostr_request', {
-      origin, id: m.id, method: m.method, event: m.event,
-    });
-    if (new URL((await chrome.tabs.get(sender.tab.id)).url).origin !== origin)
-      throw new SolCryptError('forbidden', 'Page changed');
-    return { result };
+    return promptNostr(m, sender.tab, origin);
   }
   switch (m.type) {
     case 'cs.state':

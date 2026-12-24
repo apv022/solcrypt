@@ -281,6 +281,10 @@ func TestPeerForbidden(t *testing.T) {
 			args["browser"] = "brave"
 			args["ticket"] = "not-a-ticket"
 		}
+		if s.Name == "solcrypt.nostr_decision" {
+			args["op"] = "deny"
+			args["token"] = "test"
+		}
 		if s.Name == "solcrypt.nostr" {
 			args["op"] = "review"
 		}
@@ -823,7 +827,7 @@ func TestManifestMatchesDesign(t *testing.T) {
 			t.Errorf("%s changes the vault but agents need no approval", s.Name)
 		}
 	}
-	if len(m.Actions) != 27 {
+	if len(m.Actions) != 28 {
 		t.Fatalf("%d actions", len(m.Actions))
 	}
 }

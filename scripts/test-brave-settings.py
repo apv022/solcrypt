@@ -134,5 +134,10 @@ with sync_playwright() as pw:
     manager.wait_for_timeout(1500)
     verify(b,'0.3.1')
     print('PASS Brave Settings update and browser reload',flush=True)
+    from nip07_fixture import prompts
+    fixture=b.new_page()
+    fixture.route('https://signer.example.org/**',lambda route: route.fulfill(content_type='text/html',body='<title>Local fixture</title>'))
+    fixture.goto('https://signer.example.org/login')
+    prompts(b,fixture,password)
     b.close()
 wm.terminate()
