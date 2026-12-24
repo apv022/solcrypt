@@ -53,7 +53,8 @@ globalThis.chrome = {
   action: { setBadgeText: async () => {}, setBadgeBackgroundColor() {}, openPopup: async () => {} },
   storage: { session: {
     set: async (o) => { for (const [k, v] of Object.entries(o)) session.set(k, v); },
-    get: async (k) => ({ [k]: session.get(k) }), remove: async (k) => { session.delete(k); },
+    get: async (k) => Object.fromEntries([].concat(k).map(key => [key, session.get(key)])),
+    remove: async (k) => { session.delete(k); },
   } },
   alarms: { onAlarm: alarm, create: async (n, a) => { alarms.set(n, a); }, clear: async (n) => alarms.delete(n) },
   contextMenus: { onClicked: event(), create() {}, removeAll() {} },

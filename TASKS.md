@@ -333,3 +333,12 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Block untrusted overlays on supported Android windows and document the popup and file-specific authorization boundaries.
 - Keep the real Amethyst release offline. Confirm network failure, use a reserved avatar URL and check its exact profile review.
 - Validate denial payloads at the external client callback even if another activity takes foreground after system authentication.
+
+### Brave sign-in follow-up
+- Exercise Primal web login in the disposable Brave session with only static resources available.
+- Probe provider availability from the toolbar and keep fixed request outcomes in the extension session only. Check local-only locked and missing identity outcomes.
+- Run the signed 0.3.11 app against a managed upgrade after legacy unpacked adoption. Test prompt expiry and locked denial.
+- Bind the popup to a live isolated bridge in the actual browser document. Preserve same-document history routing, reject replaced documents.
+- Test both automatic sign-in and the guest Get Started → Advanced login options path. A reload at the same address must cancel.
+- Exercise Brave loading-only history notifications and a delayed first-visit decision during the /home transition.
+- Verified both production Primal login paths with only HTTPS static assets in Brave job 159109232014. Keep external pages out of routine CI. Preserve the public-key result across immediate rate-limited signing attempts.

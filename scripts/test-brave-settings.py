@@ -139,5 +139,54 @@ with sync_playwright() as pw:
     fixture.route('https://signer.example.org/**',lambda route: route.fulfill(content_type='text/html',body='<title>Local fixture</title>'))
     fixture.goto('https://signer.example.org/login')
     prompts(b,fixture,password)
+    # A replacement document at the very same URL must lose the request.
+    fixture.bring_to_front()
+    fixture.wait_for_timeout(2800)
+    with b.expect_page() as opened:
+        fixture.evaluate('nostr.getPublicKey().catch(()=>{}); undefined')
+    stale=opened.value
+    stale.locator('#allow:enabled').wait_for()
+    fixture.reload()
+    if not stale.is_closed(): stale.wait_for_event('close',timeout=5000)
+    print('PASS Brave full reload cancels stale approval',flush=True)
+    # Real timeout with the installed extension. Closing or failing to decide
+    # must return no key and leave the signer available for a fresh request.
+    fixture.bring_to_front()
+    fixture.wait_for_timeout(2800)
+    with b.expect_page() as opened:
+        fixture.evaluate('window.expired=nostr.getPublicKey().then(()=>false,()=>true); undefined')
+    approval=opened.value
+    approval.locator('#allow:enabled').wait_for()
+    approval.wait_for_event('close',timeout=71000)
+    assert fixture.evaluate('window.expired')
+    print('PASS Brave expiry rejected with no public key',flush=True)
+    # Ask the top-frame bridge from the real toolbar document, including
+    # a competing provider and an absent bridge. This probe can never sign.
+    toolbar=b.new_page()
+    toolbar.goto(extension.replace('options/options','popup/popup'))
+    session=b.new_cdp_session(toolbar)
+    def last():
+        return session.send('Runtime.evaluate',dict(expression="chrome.storage.session.get('nostrLast').then(x=>x.nostrLast.code)",awaitPromise=True,returnByValue=True))['result'].get('value')
+    assert last()=='expired'
+    fixture.bring_to_front()
+    subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.lock','--json'],check=True,stdout=subprocess.DEVNULL)
+    assert fixture.evaluate('nostr.getPublicKey().then(()=>false,()=>true)')
+    assert last()=='locked'
+    subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.unlock','--args','-','--json'],
+        input=json.dumps(dict(password=password)).encode(),check=True,stdout=subprocess.DEVNULL)
+    print('PASS Brave locked diagnostic with generic site refusal',flush=True)
+    def probe():
+        expression="""(async()=>{
+          const [tab]=await chrome.tabs.query({url:'https://signer.example.org/login'});
+          return (await chrome.tabs.sendMessage(tab.id,{type:'bg.nostrProbe'},{frameId:0})).provider;
+        })()"""
+        return session.send('Runtime.evaluate',dict(expression=expression,awaitPromise=True,returnByValue=True))['result'].get('value')
+    assert probe()=='ours'
+    fixture.evaluate("window.nostr = {getPublicKey:()=>null}; undefined")
+    assert probe()=='other'
+    fixture.evaluate('delete window.nostr')
+    assert probe()=='missing'
+    print('PASS Brave provider detection, competing provider and absent provider',flush=True)
+    toolbar.close()
     b.close()
 wm.terminate()

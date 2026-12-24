@@ -365,6 +365,9 @@ func TestExtensionPrompt(t *testing.T) {
 		}
 		switch op {
 		case "deny":
+			if expectErr(t, raw(a, requester, in, opts{}), 403, "forbidden") != "nostr_busy" {
+				t.Fatal("pending approval diagnostic")
+			}
 			call(t, a, decision, map[string]string{"op": "deny", "token": token})
 		case "wrong":
 			args["password"] = "bad"
@@ -384,9 +387,28 @@ func TestExtensionPrompt(t *testing.T) {
 			}
 		case "revoke":
 			call(t, a, owner, map[string]string{"op": "revoke", "password": pw, "client": site})
+			in["id"] = vault.RandomHex(16)
+			if expectErr(t, raw(a, requester, in, opts{}), 403, "forbidden") != "nostr_blocked" {
+				t.Fatal("revoked client diagnostic")
+			}
 		}
 		if raw(a, decision, args, opts{}).code == 200 || raw(a, requester, in, opts{}).code == 200 {
 			t.Fatal("stale prompt")
 		}
+	}
+}
+
+func TestPopupReadiness(t *testing.T) {
+	a := newEnv(t).a1
+	call(t, a, "solcrypt.setup", map[string]string{"password": pw})
+	for _, reason := range []string{"nostr_no_identity", "locked"} {
+		args := map[string]any{"origin": site, "method": "get_public_key", "id": vault.RandomHex(16), "popup": true}
+		if msg := expectErr(t, raw(a, requester, args, opts{}), 403, "forbidden"); msg != reason {
+			t.Fatal("wrong local signer diagnostic")
+		}
+		if msg := expectErr(t, raw(a, requester, args, opts{peer: true}), 403, "forbidden"); msg == reason {
+			t.Fatal("remote diagnostic")
+		}
+		a.lock()
 	}
 }
