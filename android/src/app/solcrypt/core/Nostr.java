@@ -177,6 +177,7 @@ public final class Nostr {
                     require(value.length() <= 254 && value.matches("[a-z0-9._-]+@[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+"));
                     break;
                 case "about": break;
+                case "displayName": require(value.equals(m.get("display_name"))); break;
                 case "name": case "display_name": case "pronouns": visible(value, 128); break;
                 default: throw new IllegalArgumentException();
             }

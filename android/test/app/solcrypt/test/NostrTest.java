@@ -113,7 +113,7 @@ final class NostrTest {
                 String badSocial = Json.write(Json.map("kind",kind,"created_at",1000,"content","+","tags",Collections.emptyList()));
                 T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(badSocial,pub,1000), "missing target");
             }
-            String profile = Json.write(Json.map("name","demo","about","A public bio","display_name","Demo",
+            String profile = Json.write(Json.map("name","demo","about","A public bio","displayName","Demo","display_name","Demo",
                 "picture","https://example.org/avatar","banner","https://example.org/banner","nip05","demo@example.org","lud16","test.pay@example.org"));
             List<List<String>> tags = Arrays.asList(Arrays.asList("name","demo"));
             String body = Json.write(Json.map("kind",0,"created_at",1000,"content",profile,"tags",tags));
@@ -121,6 +121,7 @@ final class NostrTest {
             byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(
                 Json.write(Arrays.asList(0,pub,1000,0,tags,profile)).getBytes(StandardCharsets.UTF_8));
             T.check(Crypto.hex(digest).equals(signedProfile.get("id")), "profile kind binding");
+            T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(body.replaceFirst("Demo","Other"),pub,1000),"conflicting aliases");
             BIP340Signer verifier = new BIP340Signer();
             verifier.init(false,BIP340Signer.decodePublicKey(Crypto.unhex(pub)));
             verifier.update(digest,0,32);

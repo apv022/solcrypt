@@ -73,6 +73,8 @@ def public_actions(browser,site,password,note):
             (3,'follow list',[['p',key,'','Alias']],'{}'),
             (10002,'relay list',[['r',relay,'read']],''),
             (6,'Repost',[['e',note['id'],relay,key],['p',key],['k','1']],json.dumps(note))]:
+        tags.append(['client','Primal Web'])
+        if kind==6: tags[0]=tags[0][:2]
         site.bring_to_front()
         site.wait_for_timeout(2800)
         original=dict(kind=kind,tags=tags,content=content,pubkey=key,created_at=int(time.time()))
@@ -82,6 +84,7 @@ def public_actions(browser,site,password,note):
         p.locator('#allow:enabled').wait_for()
         assert title in p.inner_text('#operation') and p.inner_text('#origin')==site.evaluate('location.origin')
         assert ('Omitted entries' if kind!=6 else key) in p.inner_text('#warning')
+        if kind==6: assert 'Missing NIP-18' in p.inner_text('#warning')
         p.bring_to_front()
         p.fill('#password',password)
         p.click('#allow')

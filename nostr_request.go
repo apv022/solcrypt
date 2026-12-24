@@ -486,11 +486,15 @@ var profileNIP05 = regexp.MustCompile(`^[a-z0-9._-]+@[a-zA-Z0-9-]+([.][a-zA-Z0-9
 // A metadata event replaces the complete public profile. Never fetch links,
 // grant a standing permission or allow a tag to override a reviewed field.
 func profileOK(n note) bool {
-	if !fields(n.Content, "name", "display_name", "about", "picture", "banner", "website", "nip05", "lud16", "pronouns") {
+	if !fields(n.Content, "name", "display_name", "displayName", "about", "picture", "banner", "website", "nip05", "lud16", "pronouns") {
 		return false
 	}
 	var m map[string]string
 	if json.Unmarshal([]byte(n.Content), &m) != nil || len(m) == 0 {
+		return false
+	}
+	// Primal submits both spellings. Do not let clients see different names.
+	if alias, present := m["displayName"]; present && alias != m["display_name"] {
 		return false
 	}
 	for k, v := range m {

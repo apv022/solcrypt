@@ -166,7 +166,8 @@ signed text notes. Check the entire list before approving. Omitted entries
 will disappear, and an empty follow list unfollows everyone. Follow lists
 support up to 128 tags and empty or `{}` content. Relay lists require at least
 one secure WebSocket URL and support up to 32 tags. Relay metadata gives no
-relay permission. Reposts need a relay hint and the signed original.
+relay permission. Reposts require a verified signed original. The browser warns if a client
+such as Primal omits the NIP-18 relay hint. Android requires the hint.
 Older lists with relay maps, generic reposts, private messages, payments
 and background signing remain unsupported.
 

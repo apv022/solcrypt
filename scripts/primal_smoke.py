@@ -31,7 +31,7 @@ def primal(b,password):
 
 def login(b,password,guest):
     site=b.new_page()
-    if guest: site.add_init_script("localStorage.setItem('loginType','guest')")
+    if guest: site.add_init_script("if(!localStorage.loginType)localStorage.setItem('loginType','guest')")
     print('Starting', 'manual' if guest else 'first-visit',flush=True)
     site.bring_to_front()
     site.on('pageerror',lambda err: print('Client load error', type(err).__name__,flush=True))
@@ -69,54 +69,49 @@ def login(b,password,guest):
     assert site.evaluate("localStorage.loginType==='extension'")
     site.wait_for_timeout(5000)
     print('Delayed production login',site.evaluate('k=>localStorage.pubkey===k',key),'extra prompts',len([x for x in b.pages if '/popup/approval.html' in x.url]),flush=True)
+    # NIP-19 nprofile TLV (first 272 bits encode type 0, length 32, public key).
+    def visible_account():
+        assert site.evaluate("k=>localStorage.pubkey===k && localStorage.loginType==='extension'",key)
+        abc='qpzry9x8gf2tvdw0s3jn54khce6mua7l'
+        links=site.locator('a[href^="/p/nprofile1"]:visible')
+        for href in links.evaluate_all('a=>a.map(x=>x.getAttribute("href"))'):
+            data=href.split('nprofile1')[1][:55]
+            if len(data)!=55 or any(c not in abc for c in data):continue
+            bits=''.join(format(abc.index(c),'05b') for c in data)
+            if int(bits[:272],2)==int('0020'+key,16):return True
+        return False
+    print('Initial rendered matching profile',visible_account(),flush=True)
+    assert visible_account()
+    site.bring_to_front()
+    with b.expect_page(timeout=18000) as opened:
+        site.reload(wait_until='domcontentloaded')
+    fresh=opened.value
+    fresh.locator('#allow:enabled').wait_for()
+    assert fresh.inner_text('#origin')=='https://primal.net' and 'get_public_key' in fresh.inner_text('#method')
+    fresh.locator('input[value="'+key+'"]').check()
+    fresh.wait_for_timeout(4600)
+    fresh.fill('#password',password)
+    fresh.click('#retry')
+    site.wait_for_timeout(4500)
+    assert visible_account()
+    print('PASS Primal rendered same identity after fresh-document review',flush=True)
+    site.bring_to_front()
+    editor=site.locator('textarea[id$="new_note_text_area"]:visible').first
+    if not editor.count(): site.get_by_text('New Note',exact=True).first.click(timeout=5000)
+    editor.click()
+    editor.fill('SolCrypt offline composer fixture')
+    site.evaluate("""window.addEventListener('message', e=>{
+        const r=e.data?.result;
+        if(e.source===window && e.data?.solcryptAnswer && r?.kind===1 && r.content==='SolCrypt offline composer fixture' && r.pubkey===localStorage.pubkey && r.sig?.length===128)window.fixtureSigned=true;
+    })""")
+    with b.expect_page(timeout=12000) as opened:
+        site.get_by_text('Post',exact=True).last.click()
+    review=opened.value
+    review.locator('#allow:enabled').wait_for()
+    assert review.inner_text('#origin')=='https://primal.net' and 'SolCrypt offline composer fixture' in review.inner_text('#event')
+    review.locator('input[value="'+key+'"]').check()
+    review.fill('#password',password)
+    review.click('#allow')
+    site.wait_for_function('window.fixtureSigned===true',timeout=7000)
+    print('PASS production Primal composer received reviewed kind 1, all publication disabled',flush=True)
     return site
-
-def reference(p):
-    import tempfile,os,zipfile,hashlib
-    from pathlib import Path as P
-    with tempfile.TemporaryDirectory() as d:
-        try:runref(p,d)
-        except Exception as e:print('Reference blocked',type(e).__name__,e.__traceback__.tb_next.tb_lineno,flush=True)
-
-def runref(p,d):
-    import tempfile,os,zipfile,hashlib
-    from pathlib import Path as P
-    h=P(d)
-    crx=h/'ref.crx'
-    import subprocess
-    subprocess.run(['curl','-fsSL','--proto','=https','--max-time','35','https://clients2.google.com/service/update2/crx?response=redirect&prodversion=143.0.0.0&acceptformat=crx3&x=id%3Dkpgefcfmnafjgpblomihpgmejjdanjjp%26installsource%3Dondemand%26uc','-o',str(crx)],check=True)
-    assert hashlib.sha256(crx.read_bytes()).hexdigest()=='a96fa0b233ccc067c8ad0f90a08c0a903b79a09f3f95b5bb442e818c7caa3c05'
-    ext=h/'ext'
-    with zipfile.ZipFile(crx) as z:
-        for n in z.namelist():
-            if not n.startswith('_metadata/'): z.extract(n,ext)
-    b=p.chromium.launch_persistent_context(str(h/'profile'),executable_path=os.environ['UPDATE_CHROME'],headless=True,service_workers='block',env=dict(HOME=d,PATH='/usr/bin:/bin'),args=['--disable-extensions-except='+str(ext),'--load-extension='+str(ext),'--host-resolver-rules=MAP * ~NOTFOUND','--disable-background-networking'])
-    b.set_default_timeout(20000)
-    def assets(route):
-        u=route.request.url
-        if route.request.method=='GET' and (u=='https://primal.net/' or re.fullmatch(r'https://primal[.]net/assets/[a-zA-Z0-9._/-]+[.](js|css)',u)):
-            return route.fulfill(response=route.fetch(timeout=12000,max_redirects=0))
-        route.abort()
-    b.route('http://**/*',lambda r:r.abort())
-    b.route('https://**/*',assets)
-    b.route_web_socket('**/*',lambda ws:None)
-    w=(b.service_workers or [b.wait_for_event('serviceworker')])[0]
-    o=b.new_page()
-    o.goto(w.url.rsplit('/',1)[0]+'/options.html')
-    o.get_by_role('button',name='generate',exact=True).click()
-    o.get_by_role('button',name=re.compile('save',re.I)).first.click()
-    o.wait_for_timeout(700)
-    print('nos2x generated disposable key',flush=True)
-    site=b.new_page()
-    site.add_init_script("localStorage.setItem('loginType','guest')")
-    site.goto('https://primal.net/',wait_until='domcontentloaded')
-    for text in ['Get Started','Advanced login options','Browser Extension']:
-        site.get_by_text(text,exact=True).first.click()
-    with b.expect_page() as popup:site.get_by_text('Login Now',exact=True).first.click()
-    ui=popup.value
-    ui.get_by_text('authorize just this',exact=True).wait_for()
-    ui.wait_for_timeout(11500)
-    ui.get_by_text('authorize just this',exact=True).click(no_wait_after=True)
-    site.wait_for_timeout(5200)
-    print('11.5s approval account stored, login type extension, additional prompts:',site.evaluate("!!localStorage.pubkey"),site.evaluate("localStorage.loginType==='extension'"),len([t for t in b.pages if 'prompt' in t.url]))
-    b.close()

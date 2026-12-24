@@ -55,4 +55,8 @@ adb unroot
 adb wait-for-device
 adb shell am instrument -w test.nip55/app.solcrypt.Seed
 javac -cp ../../android/build/bcprov-jdk15to18-1.87.jar verify/CheckUpload.java
-python3 smoke.py
+# Test-only Python WebSocket server and independent reader (BSD-3-Clause).
+ws="$RUNNER_TEMP/websockets-15.0.1-py3-none-any.whl"
+curl -fsSL --retry 3 https://files.pythonhosted.org/packages/fa/a8/5b41e0da817d64113292ab1f8247140aac61cbf6cfd085d6a0fa77f4984f/websockets-15.0.1-py3-none-any.whl -o "$ws"
+echo "f7a866fbc1e97b5c617ee4116daaa09b722101d4a3c170c787450ba409f9736f  $ws" | sha256sum -c -
+PYTHONPATH="$ws" python3 smoke.py

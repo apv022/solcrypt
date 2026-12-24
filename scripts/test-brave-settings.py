@@ -131,8 +131,6 @@ with sync_playwright() as pw:
             headless=False,service_workers='block',ignore_default_args=['--disable-extensions'],args=['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE *.localhost','--disable-brave-update','--disable-background-networking'])
         b.set_default_timeout(20000)
         return b
-    from primal_smoke import reference
-    reference(pw)
     b=launch(profile)
     setup(b,'0.3.0',True)
     setup(b,'0.3.0')
@@ -356,6 +354,9 @@ with sync_playwright() as pw:
     assert 'SolCrypt provides' in status, status
     print('PASS real Brave action popup identified the active HTTPS provider',flush=True)
     toolbar.close()
+    b.close()
+    b=launch(profile)
+    verify(b,'0.3.15')
     from primal_smoke import primal
     primal(b,password)
     b.close()

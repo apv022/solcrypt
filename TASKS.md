@@ -365,3 +365,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Compare delayed client login with a disposable isolated reference extension and production static resources only. Keep earlier release layout checks separate from new controls.
 - Exercise explicit short-lived login retries on a single document and independently check disposable Amethyst uploads on loopback.
 - Distinguish automatic signer failure from user denial. Exercise NIP-10 replies, installed browser retry limits and post-login loopback media preferences.
+- Test profile and client tags from Primal, reopened managed Brave, and a disposable local relay with verified avatar readback via an HTTPS fixture alias.

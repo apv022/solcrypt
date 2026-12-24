@@ -737,3 +737,18 @@ client on automatic failure, with no signature, result or denial flag. Other
 clients receive a non-OK signer failure per NIP-55. User cancellation remains
 a correlated rejection. The AVD fixture is restricted to disposable CI, with
 a loopback exception for the test media endpoint only.
+
+Primal Web 17de99f adds a client tag in nostrAPI.ts, sends both displayName
+and display_name in EditProfile.tsx, and omits the NIP-18 relay hint in
+notes.tsx. Accept matching name aliases only. Client text is untrusted
+metadata and grants nothing. The browser tolerates the missing relay URL
+with a warning because the original signature and content are present.
+A supplied hint still requires a valid secure URL.
+
+NIP-44 (d391871, Decryption) requires validating the signed enclosing event
+before decrypting. The optional NIP-07 and NIP-55 decrypt interfaces give
+the signer a peer and ciphertext without that signature. In this threat
+model the caller is untrusted. Alby's host-level NOSTR_DECRYPT permission
+and Amber's encryption-grant lookup cannot supply that missing proof.
+Keep these methods unavailable. Do not expose encryption as half a messaging
+workflow or silently fall back to deprecated NIP-04.

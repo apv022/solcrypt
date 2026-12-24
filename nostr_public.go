@@ -16,13 +16,15 @@ func publicListOK(n note) bool {
 	if n.Content != "" && !(n.Kind == 3 && n.Content == "{}") {
 		return false
 	}
+	client := false
 	seen := map[string]bool{}
 	for _, t := range n.Tags {
 		if len(t) < 2 || seen[t[1]] {
 			return false
 		}
 		seen[t[1]] = true
-		if t[0] == "client" && len(t) == 2 && t[1] == "Amethyst" {
+		if t[0] == "client" && !client && len(t) == 2 && (t[1] == "Amethyst" || t[1] == "Primal Web") {
+			client = true
 			continue
 		}
 		if n.Kind == 3 {
@@ -33,7 +35,7 @@ func publicListOK(n note) bool {
 			return false
 		}
 	}
-	return n.Kind == 3 || len(seen) > 1 || len(seen) == 1 && !seen["Amethyst"]
+	return n.Kind == 3 || len(seen) > 1 || len(seen) == 1 && !client
 }
 
 // Only repost a complete, authenticated public note. Verify author, event,
@@ -66,7 +68,9 @@ func repostOK(n note) bool {
 				return false
 			}
 		case "e":
-			if len(t) < 3 || len(t) > 4 || t[1] != post.ID || !relayHint.MatchString(t[2]) || len(t) == 4 && t[3] != post.Pub {
+			// Primal omits the NIP-18 retrieval location entirely.
+			// Require the complete verified original regardless of any hint.
+			if len(t) > 4 || t[1] != post.ID || len(t) >= 3 && !relayHint.MatchString(t[2]) || len(t) == 4 && t[3] != post.Pub {
 				return false
 			}
 		case "k":
@@ -74,7 +78,7 @@ func repostOK(n note) bool {
 				return false
 			}
 		case "client":
-			if len(t) != 2 || t[1] != "Amethyst" {
+			if len(t) != 2 || t[1] != "Amethyst" && t[1] != "Primal Web" {
 				return false
 			}
 		default:

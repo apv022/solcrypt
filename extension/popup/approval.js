@@ -28,6 +28,7 @@ port.onMessage.addListener(({ client, method, event, keys, preferred, canRetry }
   if (event?.kind === 6) {
     const note = JSON.parse(event.content);
     el('warning').textContent = 'Republish this signed note by ' + note.pubkey + '?';
+    if (event.tags.some(t => t[0] === 'e' && t.length === 2)) el('warning').textContent += ' Missing NIP-18 relay hint. Some clients may not find the original.';
   }
   if (event) {
     el('event').hidden = false;
