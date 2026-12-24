@@ -102,7 +102,7 @@ wm=subprocess.Popen(['openbox'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVN
 with sync_playwright() as pw:
     def launch(path):
         b=pw.chromium.launch_persistent_context(str(path),executable_path=os.environ['UPDATE_BRAVE'],
-            headless=False,service_workers='block',ignore_default_args=['--disable-extensions'],args=['--disable-brave-update','--disable-background-networking'])
+            headless=False,service_workers='block',ignore_default_args=['--disable-extensions'],args=['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE *.localhost','--disable-brave-update','--disable-background-networking'])
         b.set_default_timeout(20000)
         return b
     b=launch(profile)
@@ -139,11 +139,32 @@ with sync_playwright() as pw:
     fixture.route('https://signer.example.org/**',lambda route: route.fulfill(content_type='text/html',body='<title>Local fixture</title>'))
     fixture.goto('https://signer.example.org/login')
     prompts(b,fixture,password)
+    # Real timeout with the installed extension. Closing or failing to decide
+    # must return no key and leave the signer available for a fresh request.
+    fixture.bring_to_front()
+    fixture.wait_for_timeout(2800)
+    with b.expect_page() as opened:
+        fixture.evaluate('window.expired=nostr.getPublicKey().then(()=>false,()=>true); undefined')
+    approval=opened.value
+    approval.locator('#allow:enabled').wait_for()
+    approval.wait_for_event('close',timeout=71000)
+    assert fixture.evaluate('window.expired')
+    print('PASS Brave expiry rejected with no public key',flush=True)
     # Ask the top-frame bridge from the real toolbar document, including
     # a competing provider and an absent bridge. This probe can never sign.
     toolbar=b.new_page()
     toolbar.goto(extension.replace('options/options','popup/popup'))
     session=b.new_cdp_session(toolbar)
+    def last():
+        return session.send('Runtime.evaluate',dict(expression="chrome.storage.session.get('nostrLast').then(x=>x.nostrLast.code)",awaitPromise=True,returnByValue=True))['result'].get('value')
+    assert last()=='expired'
+    fixture.bring_to_front()
+    subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.lock','--json'],check=True,stdout=subprocess.DEVNULL)
+    assert fixture.evaluate('nostr.getPublicKey().then(()=>false,()=>true)')
+    assert last()=='locked'
+    subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.unlock','--args','-','--json'],
+        input=json.dumps(dict(password=password)).encode(),check=True,stdout=subprocess.DEVNULL)
+    print('PASS Brave locked diagnostic with generic site refusal',flush=True)
     def probe():
         expression="""(async()=>{
           const [tab]=await chrome.tabs.query({url:'https://signer.example.org/login'});
@@ -157,6 +178,27 @@ with sync_playwright() as pw:
     assert probe()=='missing'
     print('PASS Brave provider detection, competing provider and absent provider',flush=True)
     toolbar.close()
+    # Compare the actual signed Linux and extension release in the disposable
+    # home. The extension files are embedded in the digest-pinned app.
+    b.close()
+    import hashlib, tarfile, urllib.request
+    archive=home/'signed.tar.gz'
+    urllib.request.urlretrieve('https://github.com/apv022/solcrypt/releases/download/v0.3.11/solcrypt-app-linux-amd64.tar.gz',archive)
+    assert hashlib.sha256(archive.read_bytes()).hexdigest()=='515ee6b221d8a5a008e29054457416a8f53c98545807ad2f86b211fae458c003'
+    with tarfile.open(archive) as tar:
+        tar.extractall(home,filter='data')
+    subprocess.run([os.environ['SOL_BIN'],'app','install',str(home/'solcrypt-app')],check=True)
+    for _ in range(25):
+        if subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.unlock','--args','-','--json'],
+            input=json.dumps(dict(password=password)).encode(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0: break
+        time.sleep(1)
+    else: raise AssertionError('signed app upgrade')
+    b=launch(home/'adopt-profile')
+    setup(b,'0.3.11')
+    b.close()
+    b=launch(home/'adopt-profile')
+    verify(b,'0.3.11')
+    print('PASS actual signed 0.3.11 app and managed extension connected',flush=True)
     from primal_smoke import primal
     primal(b,password)
     b.close()
