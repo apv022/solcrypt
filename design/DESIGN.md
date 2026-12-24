@@ -610,7 +610,7 @@ For an active HTTPS top frame, the background sends a popup request through
 the existing native channel. The same replay, payload, session, blocking and
 single-pending checks run before a window opens. Only the trusted background
 receives the random one-use token. A separate solcrypt.nostr_decision action
-accepts only approve with password or deny for that ticket and device. The
+accepts a verified approval or denial for that ticket and device. The
 general owner action stays off the native host. A fixed extension page binds
 its port to the new tab and window, displays the validated operation and
 candidate identities, and sends a decision only on explicit user interaction.
@@ -646,7 +646,7 @@ and has a 30-second default foreground timeout. A client may stop waiting first.
 
 A verified browser origin or Android package and signer certificate scopes each choice
 to the public-key operation or one event kind. A positive choice only selects the
-preferred identity. Every use requires a new user review and authentication. A temporary
+preferred identity. Each signature requires a new foreground decision. A temporary
 negative choice denies that scope for all identities. Reset, lock, restart and ten-minute
 expiry return to asking. A reset cancels the matching browser ticket and invalidates
 outstanding Android decisions. Active choices are visible on the local device. No
@@ -752,3 +752,26 @@ model the caller is untrusted. Alby's host-level NOSTR_DECRYPT permission
 and Amber's encryption-grant lookup cannot supply that missing proof.
 Keep these methods unavailable. Do not expose encryption as half a messaging
 workflow or silently fall back to deprecated NIP-04.
+
+### Unlocked foreground approvals
+
+The unlocked vault accepts one explicit decision in the managed Linux
+extension. A raw action ticket is insufficient. The extension background
+uses Web Crypto HMAC-SHA256 with the private installation receipt over a
+domain-separated single-use ticket, selected hex identity, pin choice and
+optional retry receipt. Fields have fixed alphabets without the delimiter.
+Only the bound extension window sends that decision on a focused trusted
+click. The daemon checks local human and device, verifies the proof against
+the exact installed bundle, then rechecks session, pending event, identity,
+expiry and revocation under the lock. Neither receipt nor proof reaches the
+site. The receipt is restricted to the owner and is not web accessible.
+This depends on the integrity of the local OS account and browser. Code
+running as that user can read owner files. This is no hardware attestation.
+A signed-in user can select the additional password prompt in Options.
+Other copies use password review. Web management operations are unchanged.
+
+Android checks the package certificate, activity focus and resumed state,
+request generation, deadline and unlocked vault at completion. The existing
+biometric preference takes precedence. Invalidation switches to password
+mode. Reauthentication is needed to change the mode, create or back up an
+identity or block an app. No saved master password or new vault field.

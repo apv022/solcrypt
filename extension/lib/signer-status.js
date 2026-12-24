@@ -23,7 +23,7 @@ const messages = {
   bridge: 'The extension could not start the request. Reload this tab.',
   window: 'The browser could not open the approval window. Check window restrictions.',
   navigation: 'The requesting page changed. Retry from a stable tab.',
-  decision: 'Approval failed. Check your master password, vault lock and window focus.',
+  decision: 'Approval failed. Check vault lock, focus and matching managed versions. If prompted, check your password.',
   cancelled: 'The approval was denied or closed.',
   expired: 'The approval expired. Start a fresh request.',
 };

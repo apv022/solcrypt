@@ -151,3 +151,10 @@ choosing your own image. SolCrypt cannot verify the image contents. If you
 prefer, paste an HTTPS image URL you control into Avatar URL or Banner URL.
 Review the resulting public profile separately. An additional empty identity
 list approval can remove existing social proofs.
+
+Nostr requests default to **Approve once** or **Cancel** after review in
+the unlocked app. For an extra check, open **Identities → Nostr identity**.
+Enter the master password and select biometric or password approval for
+each request. An existing biometric choice stays in force. Invalidating
+the biometric key requires a password. To return to single approval, use
+**Use one-tap approvals while unlocked** in the same screen.

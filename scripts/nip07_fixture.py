@@ -1,4 +1,14 @@
 """Only for the disposable, locally intercepted HTTPS pages in the two-browser CI test."""
+def deny_popup(page):
+    # The real Deny handler closes its own target during Playwright mouse-up.
+    # Require closure and let the caller verify the rejection in the page.
+    from playwright.sync_api import Error
+    try:
+        page.click('#deny',no_wait_after=True)
+    except Error as err:
+        if not page.is_closed() or 'Target page, context or browser has been closed' not in str(err): raise
+    if not page.is_closed(): page.wait_for_event('close',timeout=3000)
+
 def prompts(browser,site,password,expected=None):
     site.bring_to_front()
     site.wait_for_function("!!window.nostr")
@@ -36,7 +46,7 @@ def prompts(browser,site,password,expected=None):
     p=ask('nostr.getPublicKey()')
     assert p.locator('input[type=radio]:checked').input_value()==key
     assert not p.is_checked('#remember')
-    p.click('#deny',no_wait_after=True)
+    deny_popup(p)
     assert site.evaluate('window.resultKey') is None
     site.bring_to_front()
     site.wait_for_timeout(2800)

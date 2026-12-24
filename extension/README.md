@@ -168,8 +168,10 @@ On Arch, use an isolated OS account, disposable Brave profile and test Sol vault
 
 Unlock the local SolCrypt vault, open the HTTPS site in a regular browser
 window and select browser extension login. Check the exact origin in the
-SolCrypt window, choose your public identity, enter your vault password
-there and press **Approve once**. Never enter it on the site. Closing the
+SolCrypt window, choose your public identity and press **Approve once**.
+On a matching managed Linux installation that is sufficient. To require the
+password too, select **Extension options → Nostr sign-in → Require the vault
+password**. Other copies require it each time. Never enter it on the site. Closing the
 window denies the request. Review a public key, profile (0), note (1), follow list (3),
 signed note repost (6), reaction (7), event comment (1111), public relay list
 (10002) or article (30023). Pinning an identity restricts the operation to

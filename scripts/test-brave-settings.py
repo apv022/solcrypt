@@ -232,7 +232,7 @@ with sync_playwright() as pw:
     manager.wait_for_timeout(1800)
     verify(b,'0.3.15')
     print('PASS Brave Settings update and browser reload',flush=True)
-    from nip07_fixture import prompts, public_actions
+    from nip07_fixture import prompts, public_actions, deny_popup
     fixture=b.new_page()
     fixture.route('https://signer.example.org/**',lambda route: route.fulfill(content_type='text/html',body='<title>Local fixture</title>'))
     fixture.goto('https://signer.example.org/login')
@@ -325,7 +325,7 @@ with sync_playwright() as pw:
     with b.expect_page() as opened:
         fixture.evaluate('window.fresh=nostr.getPublicKey().catch(()=>null);undefined')
     opened.value.locator('#allow:enabled').wait_for()
-    opened.value.click('#deny',no_wait_after=True)
+    deny_popup(opened.value)
     assert fixture.evaluate('window.fresh') is None
     print('PASS delayed public login, explicit repeat, navigation invalidation and denial',flush=True)
     def probe():

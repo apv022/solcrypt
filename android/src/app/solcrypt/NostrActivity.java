@@ -215,9 +215,10 @@ public class NostrActivity extends BaseActivity {
                 boolean optedIn = NostrBio.enabled(this, kid);
                 String unavailable = NostrBio.unavailable(this);
                 boolean biometric = optedIn && unavailable == null;
-                boolean oneTap = !optedIn && !NostrBio.passwordOnly(this,kid);
+                boolean oneTap = !clear && !optedIn && !NostrBio.passwordOnly(this,kid);
                 final long ready = SystemClock.elapsedRealtime() + 700;
                 authHint = Ui.text(this, oneTap ? "Vault unlocked. Check the requesting app, operation and identity. Each approval is for this request only." : biometric ? "Biometric approvals are on. Review this request before touching the button."
+                        : clear ? "Clearing public identity proofs requires your vault password."
                         : unavailable != null ? unavailable + " Use your password for this request."
                         : "Password approval. To enable fingerprints, open SolCrypt → Identities → Nostr identity → Enable biometric approvals.", 16, R.color.text);
                 col.addView(authHint, Ui.matchWrap(this, 14));

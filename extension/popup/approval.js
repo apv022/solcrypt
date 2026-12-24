@@ -45,7 +45,11 @@ port.onMessage.addListener(({ client, method, event, keys, preferred, canRetry, 
     el('keys').append(label);
   }
   el('login').hidden = !(canRetry && !event && method === 'get_public_key' && keys.length);
-  el('allow').disabled = !keys.length;
+  // Avoid a click intended for the page landing on an instantly actionable popup.
+  if (keys.length) setTimeout(() => {
+    el('allow').disabled = false;
+    el('retry').disabled = el('login').hidden;
+  }, 600);
   if (!keys.length) el('status').textContent = 'No matching identity in this vault.';
 });
 el('mute').onclick = e => {
@@ -55,7 +59,7 @@ el('deny').onclick = e => { if (e.isTrusted) window.close(); };
 el('retry').onclick = approve;
 el('allow').onclick = approve;
 function approve(e) {
-  if (!e.isTrusted || !document.hasFocus() || el('allow').disabled) return;
+  if (!e.isTrusted || !navigator.userActivation.isActive || !document.hasFocus() || el('allow').disabled) return;
   const key = document.querySelector('input:checked')?.value;
   const password = el('password').value;
   if (!key || !password && !el('reauth').hidden) {
