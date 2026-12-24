@@ -12,6 +12,7 @@ public class Client extends android.app.Activity {
         Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse("nostrsigner:"));
         if (getPackageManager().queryIntentActivities(view, 0).stream().noneMatch(
                 x -> "app.solcrypt".equals(x.activityInfo.packageName))) throw new AssertionError("hidden");
+        android.util.Log.i("SolCryptFixture", getIntent().hasExtra("mode") ? "probe started" : "suite started");
         request();
     }
     void request() {
@@ -26,6 +27,7 @@ public class Client extends android.app.Activity {
         startActivityForResult(i,step);
     }
     @Override protected void onActivityResult(int code,int status,Intent data) {
+        android.util.Log.i("SolCryptFixture", status == RESULT_OK ? "result delivered" : "cancelled result");
         if (code!=step || status!=RESULT_OK || data==null) throw new AssertionError("unexpected result");
         String mode = getIntent().getStringExtra("mode");
         if (mode != null) {
@@ -34,6 +36,7 @@ public class Client extends android.app.Activity {
             } else if (!data.getBooleanExtra("rejected",false) || data.hasExtra("result") || data.hasExtra("event")) {
                 throw new AssertionError("unexpected disclosure");
             }
+            android.util.Log.i("SolCryptFixture", "password".equals(mode) ? "verified public key" : "verified refusal");
             TextView report = new TextView(this);
             report.setText(mode + " passed");
             setContentView(report);

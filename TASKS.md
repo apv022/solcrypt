@@ -332,3 +332,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Exercise real Amethyst photo picker with the public app icon and network isolation. Extend browser mocks with native window lifecycle events.
 - Block untrusted overlays on supported Android windows and document the popup and file-specific authorization boundaries.
 - Keep the real Amethyst release offline. Confirm network failure, use a reserved avatar URL and check its exact profile review.
+- Validate denial payloads at the external client callback even if another activity takes foreground after system authentication.

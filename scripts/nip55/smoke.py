@@ -214,7 +214,18 @@ print('PASS Amethyst offline profile edit, kind 0 review and local readback')
 # Keep the external app's asynchronous dialogs out of subsequent lock tests.
 shell('am','force-stop','com.vitorpamplona.amethyst')
 def attempt(mode):
-    shell('am','start','-S','-W','-n','test.nip55/.Client','--es','mode',mode)
+    # A fresh explicit task prevents restoring the launch intent of the
+    # earlier suite when returning from the OS biometric dialog.
+    shell('am','force-stop','test.nip55')
+    shell('logcat','-c')
+    shell('am','start','-W','-f','0x10008000','-n','test.nip55/.Client','--es','mode',mode)
+    assert 'probe started' in shell('logcat','-d','-s','SolCryptFixture:I')
+
+def report(success=False):
+    time.sleep(1)
+    logs=shell('logcat','-d','-s','SolCryptFixture:I')
+    print('Probe steps',re.findall('probe started|result delivered|cancelled result|verified refusal|verified public key',logs),flush=True)
+    assert ('verified public key' if success else 'verified refusal') in logs
 
 attempt('expired')
 find('Share a public key')
@@ -222,7 +233,7 @@ tap(scroll('^Approve once with biometrics$'))
 find('SolCrypt . Approve once')
 time.sleep(61)
 finger()
-find('expired passed')
+report()
 print('PASS late fingerprint returns no key or event',flush=True)
 
 # Enroll a second virtual finger. The previous per-use key must be unusable.
@@ -235,12 +246,12 @@ assert not any(re.search('SolCrypt . Approve once|Approve once with biometrics',
 scroll('Vault master password',up=True)
 password()
 tap(scroll('^Approve once with password$'))
-find('password passed')
+report(True)
 print('PASS enrollment change invalidated signer and required password',flush=True)
 
 shell('am','start','-W','-n','app.solcrypt/.MainActivity','--activity-clear-top')
 click('^Lock$')
 find('^Unlock$')
 attempt('locked')
-find('locked passed')
+report()
 print('PASS locked vault rejects without disclosure',flush=True)
