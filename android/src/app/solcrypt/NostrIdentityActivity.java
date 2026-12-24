@@ -57,7 +57,7 @@ public final class NostrIdentityActivity extends BaseActivity {
         toggle.setFilterTouchesWhenObscured(true);
         toggle.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             if (enrolling || !isResumedNow() || !hasWindowFocus()) return;
-            if (enabled) { NostrBio.disable(this); refresh(); return; }
+            if (enabled) { NostrBio.disable(NostrIdentityActivity.this); refresh(); return; }
             String password = pw.getText().toString();
             pw.setText("");
             enrolling = true;
