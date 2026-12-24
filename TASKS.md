@@ -329,3 +329,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Test timeout, new fingerprint invalidation, password fallback and locked refusal with the external Android client.
 - Review narrow Amethyst Blossom upload and media tokens. Deny missing hash, size or expiry and warn about unscoped use.
 - Bind NIP-07 popup review to one browser tab and one validated server ticket. Cover actual installed Chromium and Brave, close, denial, signature, replay and revoke.
+- Exercise real Amethyst photo picker with the public app icon and network isolation. Extend browser mocks with native window lifecycle events.
