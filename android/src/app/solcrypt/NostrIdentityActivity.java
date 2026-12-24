@@ -13,6 +13,16 @@ import android.widget.ScrollView;
 public final class NostrIdentityActivity extends BaseActivity {
     private boolean enrolling;
 
+    @Override protected void onCreate(android.os.Bundle state) {
+        super.onCreate(state);
+        if (android.os.Build.VERSION.SDK_INT >= 31) getWindow().setHideOverlayWindows(true);
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        if (enrolling) finish();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         if (!isFinishing()) refresh();

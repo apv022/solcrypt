@@ -143,3 +143,11 @@ Settings screen, once the vault is unlocked.
   verified here), so it only orders the picker; it never fills an app by itself.
 - Verify the full dropdown and picker flow on physical GrapheneOS. See the
   Android Autofill checklist in [TASKS.md](../TASKS.md).
+
+For a profile photo or banner, check the file size, digest and expiration
+on the separate Blossom authorization. Amethyst can request permission that
+works on any Blossom server until expiry. Only approve immediately after
+choosing your own image. SolCrypt cannot verify the image contents. If you
+prefer, paste an HTTPS image URL you control into Avatar URL or Banner URL.
+Review the resulting public profile separately. An additional empty identity
+list approval can remove existing social proofs.

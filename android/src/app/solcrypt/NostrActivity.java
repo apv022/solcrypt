@@ -60,6 +60,7 @@ public class NostrActivity extends BaseActivity {
         deadline = SystemClock.elapsedRealtime() + 60000;
         boolean justApproved = session == previous.get() && epoch == previousEpoch && SystemClock.elapsedRealtime() < until;
         try {
+            if (android.os.Build.VERSION.SDK_INT >= 31) getWindow().setHideOverlayWindows(true);
             if (state != null) throw new SecurityException();
             if (repo.vault() == null) {
                 android.widget.Toast.makeText(this, "Unlock SolCrypt first, then retry in the requesting app.", android.widget.Toast.LENGTH_LONG).show();
@@ -123,6 +124,7 @@ public class NostrActivity extends BaseActivity {
                         line(col, "media".equals(f.get("t")) ? "Media upload with server processing" : "Upload original file");
                         line(col, f.containsKey("server") ? "Server restriction: " + f.get("server") :
                                 "Any Blossom server can accept this authorization. No server restriction.");
+                        if (f.containsKey("client")) line(col, "Client tag: Amethyst");
                         line(col, "Original file: " + f.get("size") + " bytes");
                         line(col, "SHA-256: " + f.get("x"));
                         line(col, "Reusable until " + java.time.Instant.ofEpochSecond(Long.parseLong(f.get("expiration"))));

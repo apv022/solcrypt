@@ -15,6 +15,10 @@ def prompts(browser,site,password,expected=None):
         popup.fill('#password',password)
         popup.click('#allow')
         return site.evaluate('window.resultKey')
+    # Record how long the full login takes under automation. Human typing
+    # varies and Primal may retry even while the signer window is still open.
+    import time
+    start=time.monotonic()
     p=ask('nostr.getPublicKey()')
     key=p.locator('input[type=radio]').first.input_value()
     if expected:
@@ -22,6 +26,7 @@ def prompts(browser,site,password,expected=None):
         key=expected
     p.locator('input[type=radio][value="'+key+'"]').check()
     assert approve(p)==key
+    print('Automated public key login in ms',round(1000*(time.monotonic()-start)),flush=True)
     site.bring_to_front()
     site.wait_for_timeout(2800)
     p=ask('nostr.getPublicKey()')

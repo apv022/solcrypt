@@ -6,7 +6,7 @@ export const nostrPanel = () => html`
   <div class="group">
     <div class="opt"><span class="opt-text">Signing identities
       <small>Use a separate encrypted backup for each identity. Vault exports exclude them.
-      Open Review within 60 seconds of a site request.</small></span>
+      The current browser extension opens a separate SolCrypt approval window. For a bunker or older extension, open Review within 60 seconds.</small></span>
       <button data-n="review">Review</button></div>
     <div class="opt"><button data-n="create">Create Nostr identity</button>
       <button data-n="restore">Restore backup</button>

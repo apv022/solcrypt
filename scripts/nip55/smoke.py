@@ -48,7 +48,7 @@ def finger(number=1):
     time.sleep(.5)
 
 def enroll(number):
-    shell('am','start','-W','-a','android.settings.FINGERPRINT_ENROLL')
+    shell('am','start','-W','-a','android.settings.FINGERPRINT_ENROLL' if number==1 else 'android.settings.FINGERPRINT_SETTINGS')
     for _ in range(18):
         nodes=ui()
         words=[label(n) for n in nodes if label(n) and n.get('password')!='true']
@@ -59,8 +59,8 @@ def enroll(number):
         elif any(re.search(r'^Done$|Fingerprint added',x,re.I) for x in words):
             shell('input','keyevent',3)
             return
-        elif any(re.fullmatch(r'I agree|Next|More|Get started|Agree|Start',x,re.I) for x in words):
-            tap(next(n for n in nodes if re.fullmatch(r'I agree|Next|More|Get started|Agree|Start',label(n),re.I)))
+        elif any(re.fullmatch(r'I agree|Next|More|Get started|Agree|Start|Add fingerprint|Add another fingerprint',x,re.I) for x in words):
+            tap(next(n for n in nodes if re.fullmatch(r'I agree|Next|More|Get started|Agree|Start|Add fingerprint|Add another fingerprint',label(n),re.I)))
         else:
             finger(number)
         time.sleep(.5)
