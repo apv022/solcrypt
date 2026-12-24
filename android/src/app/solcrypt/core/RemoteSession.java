@@ -271,12 +271,13 @@ public final class RemoteSession {
             waiting.clear();
             for (Call c : todo) {
                 try {
-                    String reply;
+                    String reply, no = "unsupported";
                     try {
                         if (!vault.vault().nostrKeys().contains(identity)) throw new IllegalArgumentException();
+                        if (c.method.equals("nip44_decrypt")) no = "not an order"; // so the site knows not to ask for this one again
                         reply = consider(c, vault, now);
                     } catch (GeneralSecurityException | RuntimeException refused) {
-                        reply = error(c.id, "unsupported", now);
+                        reply = error(c.id, no, now);
                     }
                     if (reply != null) out.add(reply);
                 } catch (GeneralSecurityException e) { /* cannot answer at all */ }

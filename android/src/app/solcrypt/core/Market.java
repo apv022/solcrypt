@@ -82,6 +82,12 @@ public final class Market {
     }
 
     private static String money(String amount, String currency) {
+        if (PRICE.matcher(amount).matches()) { // 12000.50 as 12,000.50, so a zero too many stands out
+            int dot = amount.indexOf('.'), whole = dot < 0 ? amount.length() : dot;
+            StringBuilder b = new StringBuilder(amount);
+            for (int i = whole - 3; i > 0; i -= 3) b.insert(i, ',');
+            amount = b.toString();
+        }
         return "SATS".equalsIgnoreCase(currency) ? amount + " sats" : amount + " " + currency.toUpperCase(java.util.Locale.ROOT);
     }
 
@@ -103,7 +109,7 @@ public final class Market {
     }
 
     private static String sats(long msats) {
-        return msats < 0 ? "an amount SolCrypt can't read" : msats % 1000 == 0 ? msats / 1000 + " sats" : msats / 1000 + "." + String.format(java.util.Locale.ROOT, "%03d", msats % 1000) + " sats";
+        return msats < 0 ? "an amount SolCrypt can't read" : money(msats / 1000 + (msats % 1000 == 0 ? "" : String.format(java.util.Locale.ROOT, ".%03d", msats % 1000)), "SATS");
     }
 
     // ---- tags ----
@@ -303,7 +309,9 @@ public final class Market {
         if (!one(t, "location").isEmpty()) r.add("Area: " + one(t, "location"));
         for (List<String> s : named(t, "shipping")) {
             String cost = at(s, 2);
-            r.add("Delivery: " + at(s, 1) + (cost.isEmpty() || cost.equals("0") ? "" : ", " + money(cost, at(s, 3))));
+            boolean free = cost.isEmpty() || cost.equals("0");
+            if (at(s, 1).equals("Added Cost") && !free) r.add("Shipping: " + money(cost, at(s, 3)) + " more");
+            else if (!at(s, 1).equals("N/A") || !free) r.add("Delivery: " + at(s, 1) + (free ? "" : ", " + money(cost, at(s, 3))));
         }
         for (List<String> s : named(t, "spec")) if (!"fm_status".equals(at(s, 1)))
             r.add(cap(at(s, 1)) + ": " + String.join(", ", s.subList(Math.min(2, s.size()), s.size())));
@@ -391,7 +399,7 @@ public final class Market {
         String money = val(m, "currency"), amount = val(m, "amount");
         if (!val(m, "title").isEmpty()) r.add("Item: " + show(val(m, "title"), 200));
         if (!amount.isEmpty()) r.add("Total: " + show(money.isEmpty() ? amount : money(amount, money), 60));
-        if (!val(m, "shipping_cost").isEmpty()) r.add("Shipping in that: " + show(val(m, "shipping_cost"), 40));
+        if (!val(m, "shipping_cost").isEmpty()) r.add("Shipping in that: " + show(money.isEmpty() ? val(m, "shipping_cost") : money(val(m, "shipping_cost"), money), 60));
         if (!val(m, "delivery").isEmpty()) r.add("Delivery: " + show(val(m, "delivery"), 40));
         for (Object t : Json.arr(m.get("tags"))) {
             List<String> row = Json.strings(t);
@@ -401,6 +409,8 @@ public final class Market {
             else if (k.equals("pay_to")) r.add("Paid to: " + show(v, 200));
             else if (k.equals("address")) r.add("Address: " + show(v, 1000));
             else if (k.equals("tracking") || k.equals("carrier") || k.equals("reason")) r.add(cap(k) + ": " + show(v, 200));
+            else if (k.equals("paid_by")) r.add("Says who checked: " + (v.equals("seller_wallet_verified") ? "the seller's wallet" : v.equals("seller_manual") ? "the seller, by eye" : show(v, 60)));
+            else if (k.equals("status")) r.add("Status: " + show(v.replace('_', ' '), 60));
             else if (!SHOWN.contains(k)) r.add("Also says: " + show(String.join(" · ", row), 200));
         }
         if (!val(m, "order").isEmpty()) r.add("Order: " + show(val(m, "order"), 80));

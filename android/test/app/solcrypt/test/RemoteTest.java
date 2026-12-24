@@ -139,7 +139,7 @@ final class RemoteTest {
         T.test("A listing is reviewed in plain words and signed as reviewed", () -> {
             Pair p = new Pair();
             RemoteSession.Ask a = p.asked("sign_event", listing(p.now, ",[\"x-shop\",\"hidden thing\"]", "Writes \uD83D\uDD8A\uFE0F well"));
-            says(a, "List for sale: Pen", "Price: 500 sats", "In stock: 3", "Area: Surrey, BC", "Delivery: Added Cost, 200 sats", "Accepts: lightning", "Writes", "x-shop · hidden thing", "Everyone can see this");
+            says(a, "List for sale: Pen", "Price: 500 sats", "In stock: 3", "Area: Surrey, BC", "Shipping: 200 sats more", "Accepts: lightning", "Writes", "x-shop · hidden thing", "Everyone can see this");
             String signed = p.yes(a);
             T.check(Site.verified(signed), "signature");
             Map<String,Object> e = Json.obj(Json.parse(signed));
@@ -218,23 +218,23 @@ final class RemoteTest {
             String from = Site.pub(buyer), order = "[[\"p\",\"" + p.me + "\"],[\"type\",\"1\"],[\"order\",\"ord-0123456789ab\"],[\"title\",\"Pen\"],[\"amount\",\"500\"],[\"currency\",\"SATS\"],[\"item\",\"30402:" + p.me + ":x\",\"2\"],[\"fm_action\",\"create_order\"]]";
             String friend = Site.letter(from, 14, p.now, "[[\"p\",\"" + p.me + "\"],[\"subject\",\"Dinner\"]]", "a private thing");
             String[] w = Site.wrap(buyer, p.me, friend, p.now);
-            T.eq("error: unsupported", p.direct("nip44_decrypt", w[0], w[1]), "a friend's message");
-            T.eq("error: unsupported", p.direct("nip44_decrypt", w[2], w[3]), "nor its inside, directly");
+            T.eq("error: not an order", p.direct("nip44_decrypt", w[0], w[1]), "a friend's message");
+            T.eq("error: not an order", p.direct("nip44_decrypt", w[2], w[3]), "nor its inside, directly");
             String text = Site.letter(from, 16, p.now, order, "");
             w = Site.wrap(buyer, p.me, text, p.now);
-            T.eq("error: unsupported", p.direct("nip44_decrypt", w[2], w[3]), "the inside alone");
+            T.eq("error: not an order", p.direct("nip44_decrypt", w[2], w[3]), "the inside alone");
             RemoteSession.Ask a = p.asked("nip44_decrypt", w[0], w[1]);
             T.check(a.read, "marked as reading");
             says(a, "Let it read an order message", "Order something", "Item: Pen", "Total: 500 sats", "How many: 2");
             T.eq(w[4], p.yes(a), "the envelope");
             T.eq(text, p.direct("nip44_decrypt", w[2], w[3]), "and then its inside, without a second question");
-            T.eq("error: unsupported", p.direct("nip44_decrypt", w[2], w[3]), "once");
+            T.eq("error: not an order", p.direct("nip44_decrypt", w[2], w[3]), "once");
             byte[] liar = Site.person();
             w = Site.wrap(liar, p.me, text, p.now);
-            T.eq("error: unsupported", p.direct("nip44_decrypt", w[0], w[1]), "an envelope signed by somebody else");
+            T.eq("error: not an order", p.direct("nip44_decrypt", w[0], w[1]), "an envelope signed by somebody else");
             String opened = Site.letter(from, 16, p.now, "[[\"p\",\"" + p.me + "\"],[\"sale\",\"" + p.me + "\"],[\"fm_action\",\"sale_opened\"]]", "");
             w = Site.wrap(buyer, p.me, opened, p.now);
-            T.eq("error: unsupported", p.direct("nip44_decrypt", w[0], w[1]), "a status line isn't worth a question");
+            T.eq("error: not an order", p.direct("nip44_decrypt", w[0], w[1]), "a status line isn't worth a question");
         });
         T.test("Its own copy of a message it just sent comes back without a question", () -> {
             Pair p = new Pair();
