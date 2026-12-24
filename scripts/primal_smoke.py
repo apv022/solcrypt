@@ -12,6 +12,13 @@ def primal(b,password):
         route.abort()
     b.route('https://**/*',assets)
     b.route('http://**/*',lambda r:r.abort())
+    inspector=b.new_page()
+    inspector.goto('chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/options/options.html')
+    inspector.on('console',lambda m:print(m.text[:90],flush=True) if m.text.startswith('Status:') else None)
+    inspector.evaluate('''() => {
+        chrome.storage.onChanged.addListener(c=>{if(c.nostrLast)console.log("Status:"+c.nostrLast.newValue.code)});
+        chrome.tabs.onUpdated.addListener((id,c,t)=>{if(t.url?.startsWith("https://primal.net/"))console.log("Status:"+JSON.stringify([c.status,!!c.url,!!t.pendingUrl,t.active]))});
+    }''')
     for guest in [True,False]:
         if not guest:
             b.clear_cookies()
@@ -51,6 +58,7 @@ def login(b,password,guest):
     print('Production Primal popup ms',round(1000*(time.monotonic()-start)),flush=True)
     key=page.locator('input[type=radio]').first.input_value()
     page.locator('input[type=radio]').first.check()
+    if not guest: page.wait_for_timeout(1200)
     page.fill('#password',password)
     page.click('#allow')
     site.wait_for_function('k=>localStorage.getItem("pubkey")===k',arg=key,timeout=6000)

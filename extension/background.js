@@ -374,11 +374,14 @@ async function promptNostr(m, tab, origin, documentId) {
   return finished;
 }
 
-chrome.tabs.onUpdated.addListener((id, change) => {
+chrome.tabs.onUpdated.addListener((id, change, tab) => {
   const r = review;
   if (r?.source !== id || (!change.url && change.status !== 'loading')) return;
-  if (r.documentPort && change.url) {
-    try { if (new URL(change.url).origin === r.origin) return; } catch { /* reject */ }
+  // Chromium can announce a history change as 'loading' without a URL.
+  // Do not rely on URL equality for document identity. Replacement
+  // disconnects the document port even if both URLs are identical.
+  if (r.documentPort && !tab?.pendingUrl) {
+    try { if (new URL(change.url || tab?.url).origin === r.origin) return; } catch { /* reject */ }
   }
   endReview(r, null, 'navigation');
 });
