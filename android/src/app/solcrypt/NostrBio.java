@@ -23,7 +23,21 @@ final class NostrBio {
     private NostrBio() {}
 
     static boolean supported(Context c) {
-        return Build.VERSION.SDK_INT >= 30 && Bio.supported(c);
+        return unavailable(c) == null;
+    }
+
+    static String unavailable(Context c) {
+        if (Build.VERSION.SDK_INT < 30) return "Requires Android 11 or later.";
+        BiometricManager manager = c.getSystemService(BiometricManager.class);
+        if (manager == null) return "Android biometric service unavailable.";
+        switch (manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)) {
+            case BiometricManager.BIOMETRIC_SUCCESS: return null;
+            case BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED: return "Enroll a strong fingerprint in Android settings.";
+            case BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE: return "Biometric sensor temporarily unavailable.";
+            case BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE: return "No strong biometric sensor available.";
+            case BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED: return "Android requires a biometric security update.";
+            default: return "Strong biometrics unavailable on this device.";
+        }
     }
 
     static boolean enabled(Context c, String kid) {
@@ -67,10 +81,14 @@ final class NostrBio {
             KeyStore ks = KeyStore.getInstance(STORE);
             ks.load(null);
             mac = Mac.getInstance("HmacSHA256");
-            mac.init((SecretKey) ks.getKey(ALIAS, null));
+            SecretKey key = (SecretKey) ks.getKey(ALIAS, null);
+            if (key == null) { disable(a); result.password(); return; }
+            mac.init(key);
             new SecureRandom().nextBytes(nonce);
         } catch (Exception e) {
-            disable(a);
+            // A transient provider outage must not delete an enrolled credential.
+            // Every exception still prevents a biometric decision.
+            if (e instanceof android.security.keystore.KeyPermanentlyInvalidatedException) disable(a);
             result.password();
             return;
         }

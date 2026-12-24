@@ -141,7 +141,7 @@ public class NostrActivity extends BaseActivity {
                 if (!sign && in.hasExtra("permissions")) {
                     String requested = in.getStringExtra("permissions");
                     if (requested == null || requested.length() > 4096) throw new SecurityException();
-                    // Never import requested grants. Render only recognized method names and numeric kinds.
+                    // Never import requested grants. Render only bounded method names and numeric kinds.
                     java.util.Set<String> extras = app.solcrypt.core.SignerChoices.requested(requested);
                     if (!extras.isEmpty()) line(col, "Requested separately, not granted by login:\n" + android.text.TextUtils.join("\n", extras));
                 }
@@ -196,9 +196,10 @@ public class NostrActivity extends BaseActivity {
                     seen.put(replay, deadline + 300000);
                 }
                 boolean optedIn = NostrBio.enabled(this, kid);
-                boolean biometric = optedIn && NostrBio.supported(this);
+                String unavailable = NostrBio.unavailable(this);
+                boolean biometric = optedIn && unavailable == null;
                 authHint = Ui.text(this, biometric ? "Biometric approvals are on. Review this request before touching the button."
-                        : optedIn ? "Strong biometrics unavailable. Check Android fingerprint settings or use your password."
+                        : unavailable != null ? unavailable + " Use your password for this request."
                         : "Password approval. To enable fingerprints, open SolCrypt → Identities → Nostr identity → Enable biometric approvals.", 16, R.color.text);
                 col.addView(authHint, Ui.matchWrap(this, 14));
                 prefer = new android.widget.CheckBox(this);

@@ -102,7 +102,7 @@ wm=subprocess.Popen(['openbox'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVN
 with sync_playwright() as pw:
     def launch(path):
         b=pw.chromium.launch_persistent_context(str(path),executable_path=os.environ['UPDATE_BRAVE'],
-            headless=False,service_workers='block',ignore_default_args=['--disable-extensions'],args=['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE *.localhost','--disable-brave-update','--disable-background-networking'])
+            headless=False,ignore_default_args=['--disable-extensions'],args=['--disable-brave-update','--disable-background-networking'])
         b.set_default_timeout(20000)
         return b
     b=launch(profile)
@@ -188,7 +188,5 @@ with sync_playwright() as pw:
     assert probe()=='missing'
     print('PASS Brave provider detection, competing provider and absent provider',flush=True)
     toolbar.close()
-    from primal_smoke import primal
-    primal(b,password)
     b.close()
 wm.terminate()

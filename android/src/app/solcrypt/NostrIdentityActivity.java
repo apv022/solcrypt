@@ -56,9 +56,10 @@ public final class NostrIdentityActivity extends BaseActivity {
         final String kid = session.keyring().id;
         final long epoch = session.epoch();
         final boolean enabled = NostrBio.enabled(this, kid);
-        if (!enabled && !NostrBio.supported(this)) {
-            col.addView(Ui.text(this, "Password approvals only. Enroll a strong biometric in Android settings on Android 11 or later.", 16, R.color.text), Ui.matchWrap(this, 14));
-            return;
+        String unavailable = NostrBio.unavailable(this);
+        if (unavailable != null) {
+            col.addView(Ui.text(this, "Password approval required. " + unavailable, 16, R.color.text), Ui.matchWrap(this, 14));
+            if (!enabled) return;
         }
         col.addView(Ui.label(this, enabled ? "Biometric approvals enabled" : "Biometric approvals off"), Ui.matchWrap(this, 20));
         col.addView(Ui.text(this, "Use a strong biometric for each Nostr request in this vault. You must still review each request. This does not unlock your vault.", 16, R.color.text), Ui.matchWrap(this, 8));

@@ -349,3 +349,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Exercise temporary operation denials and preferred identities on both platforms. Check kind 7, 1111 and 30023 validation without extending NIP-46. Retain explicit authentication for each decision.
 - Verify physical GrapheneOS fingerprint enrollment and real relay publication separately. No public uploads, payment authority, background approvals or message decryption in this pass.
 - Check the installed Amethyst share composer with firewall active. Repeat static production Primal login with scoped controls in the disposable Brave runner.
+- Report strong biometric status and preserve enrollment on transient Keystore errors. Both production Primal paths passed again in job 159121917979. Leave production assets outside routine CI.
