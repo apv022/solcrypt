@@ -100,7 +100,7 @@ const backInChrome = () => until(() => inFront() === 'com.android.chrome', 'the 
 await step('tapping "Open my signer app" in the browser opens SolCrypt', async () => {
   await page.goto(`${at(`wss://${process.env.RELAY_HOST}`)}#/sell`);
   await page.click(id('acct-have'));
-  await page.click(id('nostrconnect-btn'));
+  page.click(id('nostrconnect-btn')).catch(() => {}); // Playwright never hears the end of it: the browser is no longer in front
   await until(() => inFront() === 'app.solcrypt', 'SolCrypt did not open');
 });
 await step('unlock, read who asks, sign in, and the browser comes back signed in', async () => {
@@ -146,8 +146,12 @@ await step('locked: the request waits, shows nothing, and unlocking shows it. No
 });
 await step('an order from a stranger is shown before the website gets it', async () => {
   await buyer.goto(`${at(relay.url)}#/`);
-  await buyer.locator(id('listing-card'), { hasText: 'Leather notebook' }).click();
-  await buyer.click(id('ask-seller-btn'));
+  const ask = buyer.locator(id('ask-seller-btn'));
+  for (let i = 0; i < 6 && !await ask.isVisible(); i++) { // the feed may redraw under the first tap
+    await buyer.locator(id('listing-card'), { hasText: 'Leather notebook' }).click().catch(() => {});
+    await ask.waitFor({ timeout: 3000 }).catch(() => {});
+  }
+  await ask.click();
   await buyer.fill(id('ask-text'), 'Is it still available?');
   await buyer.click(id('ask-send'));
   await openNotification(/^Freeman Market needs your approval$/);

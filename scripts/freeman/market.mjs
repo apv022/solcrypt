@@ -128,8 +128,12 @@ try {
   await step('a stranger orders online: SolCrypt shows the order before Freeman gets it', async () => {
     await go(seller, '#/orders');
     await go(buyer, '#/');
-    await buyer.locator(id('listing-card'), { hasText: 'Leather notebook' }).click();
-    await buyer.click(id('ask-seller-btn'));
+    const ask = buyer.locator(id('ask-seller-btn'));
+    for (let i = 0; i < 6 && !await ask.isVisible(); i++) { // the feed may redraw under the first tap
+      await buyer.locator(id('listing-card'), { hasText: 'Leather notebook' }).click().catch(() => {});
+      await ask.waitFor({ timeout: 3000 }).catch(() => {});
+    }
+    await ask.click();
     await buyer.fill(id('ask-text'), 'Hi, is it still available?');
     await buyer.click(id('ask-send'));
     await state(buyer, 'requested');
