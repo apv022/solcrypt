@@ -12,7 +12,7 @@ app = 'http://solcrypt.localhost:' + sys.argv[1]
 extension = 'chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/options/options.html'
 password = 'e2e master password 2'
 
-def setup(browser, version, deny=False):
+def setup(browser, version, deny=False, legacy=False):
     ui = browser.new_page()
     ui.goto(app)
     if deny:
@@ -65,7 +65,7 @@ def setup(browser, version, deny=False):
     else:
         assert ui.inner_text('#desktop-path')==str(managed)
         assert json.loads((managed/'manifest.json').read_text())['version']==version
-        manifest=json.loads((profile/'NativeMessagingHosts/app.solcrypt.native.json').read_text())
+        manifest=json.loads((profile/'NativeMessagingHosts'/('app.solcrypt.channel.json' if legacy else 'app.solcrypt.native.json')).read_text())
         alias=home/'.config/solcrypt/solcrypt-native'
         assert manifest['path']==str(alias)
         assert alias.is_symlink() and alias.resolve()==Path(os.environ['SOL_DIR'])/'apps/solcrypt/solcrypt'
@@ -128,7 +128,21 @@ with sync_playwright() as pw:
             input=json.dumps(dict(password=password)).encode(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0: break
         time.sleep(1)
     else: raise AssertionError('app upgrade')
-    setup(b,'0.3.1')
+    # A real pre-Nostr helper can ping and fetch status. Leave the old
+    # standalone registration and binary in place throughout repair.
+    import hashlib,tarfile,io
+    package=subprocess.check_output(['curl','-fsSL','--retry','3','https://github.com/apv022/solcrypt/releases/download/v0.3.6/solcrypt-0.3.6-linux-amd64.tar.gz'])
+    assert hashlib.sha256(package).hexdigest()=='52fd78e091aee4a7377d2250d6291ce33fdccbb105cb062294384e84815c622a'
+    old_host=home/'Legacy/solcrypt-native'
+    with tarfile.open(fileobj=io.BytesIO(package)) as tar:
+        member=next(m for m in tar.getmembers() if m.isfile() and m.name.endswith('/solcrypt-native'))
+        old_host.write_bytes(tar.extractfile(member).read())
+    old_host.chmod(0o700)
+    registration=profile/'NativeMessagingHosts/app.solcrypt.native.json'
+    original=registration.read_bytes().replace(str(home/'.config/solcrypt/solcrypt-native').encode(),str(old_host).encode())
+    registration.write_bytes(original)
+    setup(b,'0.3.1',legacy=True)
+    assert registration.read_bytes()==original
     manager.bring_to_front()
     manager.locator('extensions-item').filter(has_text='SolCrypt').locator('#dev-reload-button').click()
     manager.wait_for_timeout(1500)
@@ -138,7 +152,22 @@ with sync_playwright() as pw:
     fixture=b.new_page()
     fixture.route('https://signer.example.org/**',lambda route: route.fulfill(content_type='text/html',body='<title>Local fixture</title>'))
     fixture.goto('https://signer.example.org/login')
+    fixture.bring_to_front()
+    assert fixture.evaluate('nostr.getPublicKey().then(()=>false,()=>true)')
+    opts=b.new_page()
+    opts.goto(extension)
+    opts.click('#test')
+    opts.locator('#dot.ok').wait_for()
+    assert '0.3.6' in opts.inner_text('#f-host')
+    opts.locator('#last-request').filter(has_text='helper refused').wait_for()
+    print('PASS connected legacy helper reproduced missing approval',flush=True)
+    opts.click('#channel')
+    manager.wait_for_timeout(2000)
+    verify(b,'0.3.1')
+    assert registration.read_bytes()==original
+    fixture.reload()
     prompts(b,fixture,password)
+    print('PASS side-by-side signed helper with original registration preserved',flush=True)
     # A replacement document at the very same URL must lose the request.
     fixture.bring_to_front()
     fixture.wait_for_timeout(2800)
@@ -192,12 +221,14 @@ with sync_playwright() as pw:
     fixture.reload()
     fixture.bring_to_front()
     fixture.wait_for_function('!!window.nostr')
-    session.send('Runtime.evaluate',dict(expression="chrome.action.openPopup()",awaitPromise=True,userGesture=True))
+    old_id=session.send('Target.getTargetInfo')['targetInfo']['targetId']
+    opened=session.send('Runtime.evaluate',dict(expression="chrome.action.openPopup()",awaitPromise=True,userGesture=True))
+    assert 'exceptionDetails' not in opened, 'Brave rejected openPopup'
     cdp=b.new_cdp_session(fixture)
     def popup_text():
         url=extension.replace('options/options','popup/popup')
         for _ in range(20):
-            target=next((x for x in cdp.send('Target.getTargets')['targetInfos'] if x['url']==url and x['type']!='page'),None)
+            target=next((x for x in cdp.send('Target.getTargets')['targetInfos'] if x['url']==url and x['targetId']!=old_id),None)
             if target: break
             fixture.wait_for_timeout(100)
         assert target, 'No Brave toolbar popup target'

@@ -55,6 +55,22 @@ if (location.href === 'chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/optio
   const status = $('update-status');
   const check = $('check-update');
   const apply = $('apply-update');
+  $('channel').onclick = async e => {
+    if (!e.isTrusted || !navigator.userActivation.isActive || !document.hasFocus()) return;
+    try {
+      const receipt = await (await fetch(chrome.runtime.getURL('solcrypt-managed.json'), {cache:'no-store'})).json();
+      if (receipt.Version !== version || !/^[a-f0-9]{64}$/.test(receipt.Token)) throw Error();
+      const check = await chrome.runtime.sendNativeMessage('app.solcrypt.update',
+        {request:['check',receipt.Token,version,'']});
+      if (check?.version !== version || check.status !== 'current') throw Error();
+      const ping = await chrome.runtime.sendNativeMessage('app.solcrypt.channel',{id:1, action:'ping'});
+      if (!ping?.ok || ping.result?.host !== 'solcrypt-native' || ping.result.version !== version) throw Error();
+      await chrome.storage.local.set({signedChannel:true});
+      chrome.runtime.reload();
+    } catch {
+      status.textContent = 'No matching side-by-side helper. Test connection first. If the host is old, prepare the managed folder in local SolCrypt Settings, then reload the extension.';
+    }
+  };
   let available = '';
   status.textContent = 'Running ' + version + '. Check the installed app for updates.';
   async function update(e) {

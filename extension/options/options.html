@@ -36,6 +36,8 @@
   <section class="group card" id="updates" hidden>
     <h2>Extension updates</h2>
     <p class="muted">For unpacked Brave and Chromium on Linux. Update your signed SolCrypt desktop app first. The update uses its bundled extension and keeps your browser storage.</p>
+    <button class="btn" id="channel">Connect signed helper</button>
+    <p class="muted">For a legacy Linux helper, first use the local signed app’s Settings → Browser extension → Install or update extension. This switches to the registered helper for the managed folder and reloads SolCrypt. The old registration stays intact.</p>
     <p id="update-status" role="status"></p>
     <div class="actions"><button class="btn" id="check-update">Check installed app</button><button class="btn primary" id="apply-update" disabled>Update extension</button></div>
     <p class="muted">Approve the desktop prompt only after clicking Update. Requires Zenity or KDialog. After reload, refresh open sites and test the connection again.</p>

@@ -25,9 +25,12 @@ const SAVE_TTL = 5 * 60 * 1000;
 const USER_TTL = 10 * 60 * 1000;
 const EXT_ORIGIN = chrome.runtime.getURL('');
 
-const native = new NativeClient(() => chrome.runtime.connectNative(HOST), {
+// Only a trusted Options click may select the fixed side-by-side channel.
+const selected = chrome.storage.local ? chrome.storage.local.get('signedChannel').then(
+  x => x.signedChannel === true ? 'app.solcrypt.channel' : HOST) : Promise.resolve(HOST);
+const native = selected.then(name => new NativeClient(() => chrome.runtime.connectNative(name), {
   lastError: (port) => chrome.runtime.lastError || port.error || null,
-});
+}));
 
 // ---- status cache ---------------------------------------------------------------------------
 
@@ -36,7 +39,7 @@ let status = null;
 
 async function call(action, args = {}) {
   try {
-    const res = await native.call(action, args);
+    const res = await (await native).call(action, args);
     if (action === 'solcrypt.status') status = res;
     if (action === 'solcrypt.unlock' && status) status = { ...status, locked: false };
     if (action === 'solcrypt.lock' && status) status = { ...status, locked: true };
@@ -341,7 +344,7 @@ async function promptNostr(m, tab, origin, documentId) {
     const { Pending:p, Keys:keys, Preferred:preferred } = await call('solcrypt.nostr_request', {
       origin, id:m.id, method:m.method, event:m.event, popup:true,
     });
-    stage = 'incompatible';
+    stage = 'ticket';
     if (!p?.Token || p.Client !== origin || p.Method !== m.method) throw Error();
     if (review !== r) {
       await call('solcrypt.nostr_decision', { op:'deny', token:p.Token });
@@ -370,7 +373,8 @@ async function promptNostr(m, tab, origin, documentId) {
       else if (e?.message === 'nostr_muted') stage = 'muted';
       else if (e?.message === 'nostr_blocked') stage = 'blocked';
       else if (e?.message === 'nostr_busy') stage = 'busy';
-      else if (e?.message === 'action not allowed through the browser extension' || e?.code === 'not_installed') stage = 'incompatible';
+      else if (e?.message === 'action not allowed through the browser extension') stage = 'legacy';
+      else if (e?.code === 'not_installed') stage = 'app';
       else if (e?.code === 'forbidden') stage = 'refused';
     }
     endReview(r, null, stage);
@@ -504,7 +508,7 @@ async function onExt(m) {
       await armClipboard(m.seconds);
       return {};
     case 'ext.ping': {
-      const host = await native.call('ping');
+      const host = await (await native).call('ping');
       let st = null, err = null;
       try { st = await call('solcrypt.status'); } catch (e) { err = errorOf(e); }
       return { host, status: st, error: err };
