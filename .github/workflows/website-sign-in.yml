@@ -52,4 +52,5 @@ jobs:
           npm install --no-save --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/pw" playwright-core@1.56.0
           PLAYWRIGHT="$RUNNER_TEMP/pw/x.js" node scripts/freeman/market.mjs "$PWD/freeman" /usr/bin/google-chrome
       - name: On Android
+        if: success() || failure()
         run: bash scripts/nip46/run.sh freeman

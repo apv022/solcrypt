@@ -274,6 +274,8 @@ public final class Market {
                 String d = row.get(1).substring(71), name = titles.get(d);
                 r.add(name == null ? "Listing: " + d : "Listing: " + name + " (" + d + ")");
             }
+            // Naming an event by its number can delete anything this person ever posted, so never leave one out.
+            for (List<String> row : named(t, "e")) r.add("And the post numbered " + row.get(1).substring(0, 8) + "…" + row.get(1).substring(56) + ". That should be this listing. SolCrypt can't check.");
             return r.add("Asks relays to remove it. Some may keep a copy.").add(content.isEmpty() ? "" : "Reason: " + content);
         }
         if (kind == 24242) {
@@ -287,10 +289,12 @@ public final class Market {
             String rating = one(t, "rating");
             Review r = new Review("Publish a review");
             r.add("Rating: " + ("1".equals(rating) ? "good" : "0".equals(rating) ? "bad" : rating)).add(content);
-            return r.add("About the seller " + who(one(t, "p"))).add("Everyone can see this, and that you bought from them.");
+            for (List<String> x : t) if (!Arrays.asList("d", "p", "order").contains(x.get(0)) && !x.equals(Arrays.asList("rating", rating, "thumb")) || x.get(0).length() < 6 && x.size() > 2) r.add("Also says: " + show(String.join(" · ", x), 300));
+            return r.add("About the seller " + who(one(t, "p"))).add("For: " + show(one(t, "d").substring(73), 200)).add("Order: " + show(one(t, "order"), 80)).add("Everyone can see this, and that you bought from them.");
         }
         Review r = new Review("Report a seller");
         r.add("Reported as: " + at(named(t, "p").get(0), 2)).add(content);
+        for (List<String> row : named(t, "e")) r.add("About their post " + row.get(1).substring(0, 8) + "…");
         return r.add("Seller: " + who(one(t, "p"))).add("Everyone can see this, and that it came from you.");
     }
 
@@ -307,6 +311,8 @@ public final class Market {
         if (!sold && !one(t, "visibility").isEmpty() && !"on-sale".equals(one(t, "visibility"))) r.add("Visibility: " + one(t, "visibility"));
         if (!one(t, "expiration").isEmpty()) r.add("Ends: " + when(one(t, "expiration")));
         if (!one(t, "location").isEmpty()) r.add("Area: " + one(t, "location"));
+        // Up to five letters is a town or so. More of them can be a front door.
+        for (List<String> g : named(t, "g")) if (at(g, 1).length() > 5) r.add("Exact place on the map: " + at(g, 1));
         for (List<String> s : named(t, "shipping")) {
             String cost = at(s, 2);
             boolean free = cost.isEmpty() || cost.equals("0");

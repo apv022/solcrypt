@@ -151,6 +151,17 @@ final class RemoteTest {
             says(gone, "Delete a listing", "Pen (fm-abc)");
             T.eq("denied", p.site.read(p.s.deny(gone, p.now)).get("error"), "no means no");
         });
+        T.test("A delete, a review and a report leave nothing out", () -> {
+            Pair p = new Pair();
+            String post = "ababababababababababababababababababababababababababababababababab".substring(2), them = Site.pub(Site.person());
+            says(p.asked("sign_event", Site.unsigned(5, p.now, "[[\"a\",\"30402:" + p.me + ":fm-abc\"],[\"e\",\"" + post + "\"],[\"k\",\"30402\"]]", "")), "Listing: fm-abc", "the post numbered abababab…abababab");
+            String about = "[[\"d\",\"a:30402:" + them + ":fm-pen\"],[\"p\",\"" + them + "\"],[\"order\",\"ord-1\"],[\"rating\",\"1\",\"thumb\"]";
+            RemoteSession.Ask a = p.asked("sign_event", Site.unsigned(31555, p.now, about + "]", "Quick and kind."));
+            says(a, "Rating: good", "Quick and kind.", "For: fm-pen", "Order: ord-1");
+            T.check(!words(a).contains("Also says"), "nothing odd in an ordinary review");
+            says(p.asked("sign_event", Site.unsigned(31555, p.now, about + ",[\"e\",\"" + post + "\"],[\"x\",\"y\"]]", "Quick and kind.")), "Also says: e · abab", "Also says: x · y");
+            says(p.asked("sign_event", Site.unsigned(1984, p.now, "[[\"p\",\"" + them + "\",\"spam\"],[\"e\",\"" + post + "\",\"spam\"]]", "")), "Reported as: spam", "About their post abababab");
+        });
         T.test("Listings that would hide something, or aren't theirs, are refused", () -> {
             Pair p = new Pair();
             String other = Site.pub(Site.person());

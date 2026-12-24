@@ -43,6 +43,7 @@ async function step(name, fn) {
   } catch (err) {
     bad += 1;
     console.log(`FAIL ${name}: ${err.message.split('\n').slice(0, 4).join(' ')}`);
+    for (const p of [seller, buyer]) console.log(`     ${p.label} at ${new URL(p.url()).hash.slice(0, 20)}: ${JSON.stringify(await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 700)).catch(() => '?'))}`);
     for (const p of [seller, buyer]) await p.screenshot({ path: path.join(out, `fail-${bad}-${p.label}.png`) }).catch(() => {});
   }
   for (const q of sc.shown.slice(before)) console.log(`       ${q.said || 'waiting'}: ${q.title} | ${q.lines.join(' | ').slice(0, 200)}`);
