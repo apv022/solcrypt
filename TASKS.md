@@ -369,3 +369,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Support one explicit unlocked approval per ordinary request in Android and verified Linux managed extensions. Preserve biometric opt-in and password mode, verify per-ticket proof, lock/revoke/expiry and fresh user consent.
 - Verify local bundle integrity, separate destructive confirmation and test popup denial on target close.
 - Test Primal through the visible composer and repeat login with Approve once.
+- Exercise isolated Primal relay hints and cancellation and bound Quartz expiry across a clock tick.

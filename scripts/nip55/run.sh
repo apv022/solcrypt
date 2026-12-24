@@ -43,8 +43,16 @@ adb install --no-incremental client.apk
 adb install --no-incremental amethyst.apk
 # Airplane mode can leave emulator Ethernet online. Isolate the installed
 # test client before first launch, for both IP families, on this new AVD only.
-adb root
-adb wait-for-device
+# adbd may close its socket while switching UID. Never proceed unless
+# the disposable emulator reports the expected UID and both firewall checks pass.
+[[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
+for attempt in 1 2 3; do
+  adb root || true
+  timeout 40 adb wait-for-device
+  if [[ $(adb shell id -u | tr -d '\r') == 0 ]]; then break; fi
+  sleep 2
+done
+[[ $(adb shell id -u | tr -d '\r') == 0 ]]
 uid=$(adb shell pm list packages -U com.vitorpamplona.amethyst | tr -d '\r' | sed -n 's/^package:com.vitorpamplona.amethyst uid://p')
 [[ $uid =~ ^[0-9]+$ && $uid -ge 10000 ]]
 for fw in iptables ip6tables; do

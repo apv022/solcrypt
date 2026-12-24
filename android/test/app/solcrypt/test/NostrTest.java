@@ -136,6 +136,8 @@ final class NostrTest {
                     Arrays.asList("x",pub),Arrays.asList("expiration","4600"))));
             T.check(Nostr.sign(s,pub,auth,1000).contains("24242"),"one file");
             Nostr.parse(auth.replace("upload","media"),pub,1000);
+            Nostr.parse(auth.replace("4600","4601"),pub,1001);
+            T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(auth.replace("4600","4602"),pub,1002),"overlong lifetime");
             T.check(Nostr.failureReason(auth.replace("24242","27235"),pub,1000).contains("HTTP"),"HTTP diagnostic");
             T.check(Nostr.failureReason(auth.replace("4600","1000"),pub,1000).contains("expired"),"expired upload");
             T.check(Nostr.failureReason(auth.replace("size","bad"),pub,1000).contains("SHA-256"),"upload tags");

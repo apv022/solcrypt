@@ -4,7 +4,19 @@ import re, time, signal
 def primal(b,password):
     signal.alarm(100)
     print('Starting Primal static UI',flush=True)
-    b.route_web_socket('**/*',lambda ws: None)
+    # Primal awaits relay hints before it calls the signer. Supply an
+    # empty result on this in-process socket. Never connect to a real relay.
+    import json
+    def cache(ws):
+        def message(raw):
+            try: req=json.loads(raw)
+            except (ValueError,TypeError): return
+            if (isinstance(req,list) and len(req)==3 and req[0]=='REQ' and isinstance(req[2],dict)
+                and req[2].get('cache',[None])[:1]==['get_user_relays_2']):
+                ws.send(json.dumps(['EOSE',req[1]]))
+                print('PASS isolated relay hint lookup',flush=True)
+        ws.on_message(message)
+    b.route_web_socket('**/*',cache)
     def assets(route):
         u=route.request.url
         if route.request.method=='GET' and (u in ('https://primal.net/','https://primal.net/home') or re.fullmatch(r'https://primal[.]net/assets/[a-zA-Z0-9._/-]+[.](js|css)',u)):
@@ -117,4 +129,17 @@ def login(b,password,guest):
     review.click('#allow')
     site.wait_for_function('window.fixtureSigned===true',timeout=7000)
     print('PASS production Primal composer received reviewed kind 1, all publication disabled',flush=True)
+    site.bring_to_front()
+    site.wait_for_timeout(3000)
+    site.add_init_script("""window.addEventListener('message',e=>{
+        if(e.source===window && e.data?.solcryptAnswer && !e.data.result)window.refused=true;
+    })""")
+    with b.expect_page(timeout=12000) as opened: site.reload(wait_until='domcontentloaded')
+    cancel=opened.value
+    cancel.locator('#allow:enabled').wait_for()
+    assert cancel.inner_text('#origin')=='https://primal.net' and 'get_public_key' in cancel.inner_text('#method')
+    from nip07_fixture import deny_popup
+    deny_popup(cancel)
+    site.wait_for_function("window.refused && localStorage.loginType==='guest' && !localStorage.pubkey",timeout=8000)
+    print('PASS Primal refused on explicit denial, guest restored',flush=True)
     return site

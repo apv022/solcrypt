@@ -312,6 +312,13 @@ public final class Nostr {
                 ((String)tag.get(4)).matches("[a-f0-9]{64}")) && Arrays.asList("root","reply","mention").contains(tag.get(3));
     }
 
+    // Quartz samples created_at and oneHourAhead separately. A second
+    // can roll over between samples. Never approve more than an hour
+    // from review, even for clients whose clock runs ahead of ours.
+    private static boolean uploadExpiry(long created, long expires, long now) {
+        return expires > created && expires > now && expires <= now + 3600 && expires <= created + 3601;
+    }
+
     // Diagnose after refusal only. Never echo client text or relax the parser.
     public static String failureReason(String raw, String key, long now) {
         if (raw.length() > 16384 || raw.getBytes(StandardCharsets.UTF_8).length > 16384)
@@ -327,7 +334,7 @@ public final class Nostr {
                 try {
                     long expires = Long.parseLong(uploadFields(Json.arr(m.get("tags"))).get("expiration"));
                     if (expires <= now) return "Blossom upload expired. Select the image again.";
-                    if (expires <= created || expires > created + 3600) return "Blossom authorization must expire within one hour.";
+                    if (!uploadExpiry(created,expires,now)) return "Blossom authorization must expire within one hour.";
                     return "Invalid Blossom event ID, fields or content. Paste an HTTPS image URL instead.";
                 } catch (RuntimeException badTags) {
                     return "Blossom requires one file up to 20 MiB, SHA-256, size and expiry. Check server tags or paste an HTTPS URL.";
@@ -391,7 +398,7 @@ public final class Nostr {
         if (upload) {
             visible(event.get("content"), 512);
             long expires = Long.parseLong(uploadFields(tags).get("expiration"));
-            require(expires > created && expires > now && expires <= created + 3600);
+            require(uploadExpiry(created,expires,now));
         }
         if (Long.valueOf(0).equals(event.get("kind"))) profile((String) event.get("content"), tags);
         if (event.containsKey("sig")) require("".equals(event.remove("sig")));
