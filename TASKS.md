@@ -342,3 +342,18 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Test both automatic sign-in and the guest Get Started → Advanced login options path. A reload at the same address must cancel.
 - Exercise Brave loading-only history notifications and a delayed first-visit decision during the /home transition.
 - Verified both production Primal login paths with only HTTPS static assets in Brave job 159109232014. Keep external pages out of routine CI. Preserve the public-key result across immediate rate-limited signing attempts.
+
+### Signer permissions
+- Separate password fallback from enabled biometric approvals. Correlate even locked rejections by valid request ID. Exercise installed Amethyst and the fixture without password controls.
+- Compare Amber db6bce79 intent permission lookup and expiry. Keep client and key scopes exact. Never bypass fresh authentication, preapprove a permissions extra, or change vault format.
+- Exercise temporary operation denials and preferred identities on both platforms. Check kind 7, 1111 and 30023 validation without extending NIP-46. Retain explicit authentication for each decision.
+- Verify physical GrapheneOS fingerprint enrollment and real relay publication separately. No public uploads, payment authority, background approvals or message decryption in this pass.
+- Check the installed Amethyst share composer with firewall active. Repeat static production Primal login with scoped controls in the disposable Brave runner.
+- Report strong biometric status and preserve enrollment on transient Keystore errors. Both production Primal paths passed again in job 159121917979. Leave production assets outside routine CI.
+- Diagnose missing bridge separately from missing host access. Verify the exact active origin in the real Brave toolbar popup.
+- Test preserved standalone 0.3.6 registration with a parallel signed app alias. Add owner-only script-free local review for Linux desktops with xdg-open and no dialog utility.
+- Opt in to signed managed-folder refresh at startup. Test rollback, tamper and disable, activate from Options and exercise private approval in installed Brave.
+- Exercise the digest-pinned signed 0.3.12 app before migration. Published 0.3.6 standalone host reports dev and rejects nostr_request while ping succeeds. Report on-disk enrollment separately from active browser state.
+- Report Nostr popup capability separately from native connectivity. Exercise activation without waiting for navigation in a closing Options tab and inspect the actual toolbar via the extension popup view.
+- Revalidate static UI modules after desktop upgrades. Check that Settings exposes the actual opt-in on migration from signed 0.3.12, including one hard reload if the old UI remains visible.
+- Handle confirmed Options target destruction during reload only. Verify Nostr capability and exact version through a new Options document after the side-by-side switch.

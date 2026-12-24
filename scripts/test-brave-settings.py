@@ -1,7 +1,7 @@
 """Only run against disposable device B under CI's private X server."""
 import json, os, shutil, subprocess, sys, time
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, Error as PlaywrightError
 
 home = Path.home()
 assert os.environ.get('GITHUB_ACTIONS') == 'true' and home.name == 'homeB' and home.parent.name.startswith('solcrypt-e2e.')
@@ -12,7 +12,16 @@ app = 'http://solcrypt.localhost:' + sys.argv[1]
 extension = 'chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/options/options.html'
 password = 'e2e master password 2'
 
-def setup(browser, version, deny=False):
+def reload_click(page,selector):
+    # runtime.reload can destroy this exact target before CDP acknowledges
+    # mouse-up. The caller must verify version, storage and host in a new tab.
+    try:
+        page.click(selector,no_wait_after=True)
+    except PlaywrightError as error:
+        if 'Target page, context or browser has been closed' not in str(error) or not page.is_closed():
+            raise
+
+def setup(browser, version, deny=False, legacy=False):
     ui = browser.new_page()
     ui.goto(app)
     if deny:
@@ -33,6 +42,14 @@ def setup(browser, version, deny=False):
     ui.locator('[data-view="settings"]').first.click()
     button = ui.locator('[data-s=desktop]')
     assert button.is_enabled()
+    if legacy and not ui.locator('#desktop-auto').count():
+        print('Older Settings still visible after upgrade. Trying a hard reload.',flush=True)
+        ui.bring_to_front()
+        with ui.expect_navigation():
+            browser.new_cdp_session(ui).send('Page.reload',dict(ignoreCache=True))
+        if not ui.locator('[data-s=desktop]').count():
+            ui.locator('[data-view="settings"]').first.click()
+    if version!='0.3.12': ui.check('#desktop-auto')
     button.evaluate('b=>b.click()')
     assert not ui.locator('.dlg-form').count()
     if deny:
@@ -65,7 +82,7 @@ def setup(browser, version, deny=False):
     else:
         assert ui.inner_text('#desktop-path')==str(managed)
         assert json.loads((managed/'manifest.json').read_text())['version']==version
-        manifest=json.loads((profile/'NativeMessagingHosts/app.solcrypt.native.json').read_text())
+        manifest=json.loads((profile/'NativeMessagingHosts'/('app.solcrypt.channel.json' if legacy else 'app.solcrypt.native.json')).read_text())
         alias=home/'.config/solcrypt/solcrypt-native'
         assert manifest['path']==str(alias)
         assert alias.is_symlink() and alias.resolve()==Path(os.environ['SOL_DIR'])/'apps/solcrypt/solcrypt'
@@ -122,23 +139,78 @@ with sync_playwright() as pw:
     load(manager,managed)
     verify(b,'0.3.0')
     print('PASS Brave same-ID adoption and storage',flush=True)
-    subprocess.run([os.environ['SOL_BIN'],'app','install',sys.argv[2]],check=True)
-    for _ in range(25):
-        if subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.unlock','--args','-','--json'],
-            input=json.dumps(dict(password=password)).encode(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0: break
-        time.sleep(1)
-    else: raise AssertionError('app upgrade')
-    setup(b,'0.3.1')
+    def upgrade(folder):
+        subprocess.run([os.environ['SOL_BIN'],'app','install',str(folder)],check=True)
+        for _ in range(25):
+            if subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.unlock','--args','-','--json'],
+                input=json.dumps(dict(password=password)).encode(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0: break
+            time.sleep(1)
+        else: raise AssertionError('app upgrade')
+    upgrade(sys.argv[2])
+    assert json.loads((managed/'manifest.json').read_text())['version']=='0.3.1'
+    activate=b.new_page()
+    activate.goto(extension)
+    activate.click('#check-update')
+    activate.locator('#activate:visible').wait_for()
+    reload_click(activate,'#activate')
+    manager.wait_for_timeout(1800)
+    verify(b,'0.3.1')
+    print('PASS opted-in folder advanced before opening Settings and activated from Options',flush=True)
+    upgrade(home.parent/'solcrypt-app')
+    setup(b,'0.3.12')
     manager.bring_to_front()
     manager.locator('extensions-item').filter(has_text='SolCrypt').locator('#dev-reload-button').click()
     manager.wait_for_timeout(1500)
-    verify(b,'0.3.1')
+    verify(b,'0.3.12')
+    print('PASS installed digest-pinned signed v0.3.12 and managed folder',flush=True)
+    # A real pre-Nostr helper can ping and fetch status. Leave the old
+    # standalone registration and binary in place throughout repair.
+    import hashlib,tarfile,io
+    package=subprocess.check_output(['curl','-fsSL','--retry','3','https://github.com/apv022/solcrypt/releases/download/v0.3.6/solcrypt-0.3.6-linux-amd64.tar.gz'])
+    assert hashlib.sha256(package).hexdigest()=='52fd78e091aee4a7377d2250d6291ce33fdccbb105cb062294384e84815c622a'
+    old_host=home/'Legacy/solcrypt-native'
+    with tarfile.open(fileobj=io.BytesIO(package)) as tar:
+        member=next(m for m in tar.getmembers() if m.isfile() and m.name.endswith('/solcrypt-native'))
+        old_host.write_bytes(tar.extractfile(member).read())
+    old_host.chmod(0o700)
+    registration=profile/'NativeMessagingHosts/app.solcrypt.native.json'
+    original=registration.read_bytes().replace(str(home/'.config/solcrypt/solcrypt-native').encode(),str(old_host).encode())
+    registration.write_bytes(original)
+    upgrade(home.parent/'after-base')
+    setup(b,'0.3.13',legacy=True)
+    assert registration.read_bytes()==original
+    manager.bring_to_front()
+    manager.locator('extensions-item').filter(has_text='SolCrypt').locator('#dev-reload-button').click()
+    manager.wait_for_timeout(1500)
+    verify(b,'0.3.13')
     print('PASS Brave Settings update and browser reload',flush=True)
     from nip07_fixture import prompts
     fixture=b.new_page()
     fixture.route('https://signer.example.org/**',lambda route: route.fulfill(content_type='text/html',body='<title>Local fixture</title>'))
     fixture.goto('https://signer.example.org/login')
+    fixture.bring_to_front()
+    assert fixture.evaluate('nostr.getPublicKey().then(()=>false,()=>true)')
+    opts=b.new_page()
+    opts.goto(extension)
+    opts.click('#test')
+    opts.locator('#dot.ok').wait_for()
+    assert 'does not report' in opts.inner_text('#signer-capability')
+    assert opts.inner_text('#f-host')=='solcrypt-native dev'  # digest-pinned 0.3.6 shipped this version label
+    opts.locator('#last-request').filter(has_text='helper refused').wait_for()
+    print('PASS connected legacy helper reproduced missing approval',flush=True)
+    reload_click(opts,'#channel')
+    manager.wait_for_timeout(2000)
+    verify(b,'0.3.13')
+    connected=b.new_page()
+    connected.goto(extension)
+    connected.click('#test')
+    connected.locator('#signer-capability').filter(has_text='accepts Nostr').wait_for()
+    assert connected.inner_text('#f-host')=='solcrypt-native 0.3.13'
+    connected.close()
+    assert registration.read_bytes()==original
+    fixture.reload()
     prompts(b,fixture,password)
+    print('PASS side-by-side signed helper with original registration preserved',flush=True)
     # A replacement document at the very same URL must lose the request.
     fixture.bring_to_front()
     fixture.wait_for_timeout(2800)
@@ -187,6 +259,25 @@ with sync_playwright() as pw:
     fixture.evaluate('delete window.nostr')
     assert probe()=='missing'
     print('PASS Brave provider detection, competing provider and absent provider',flush=True)
+    # Open the real toolbar action against the focused HTTPS tab. Inspect
+    # the UI in the extension target, never in the page's JS world.
+    fixture.reload()
+    fixture.bring_to_front()
+    fixture.wait_for_function('!!window.nostr')
+    opened=session.send('Runtime.evaluate',dict(expression="chrome.action.openPopup()",awaitPromise=True,userGesture=True))
+    assert 'exceptionDetails' not in opened, 'Brave rejected openPopup'
+    def popup_text():
+        for _ in range(30):
+            view=session.send('Runtime.evaluate',dict(
+                expression="chrome.extension.getViews({type:'popup'})[0]?.document.getElementById('provider')?.textContent",
+                returnByValue=True))
+            value=view['result'].get('value','')
+            if value.startswith('https://signer.example.org'): return value
+            fixture.wait_for_timeout(150)
+        raise AssertionError('Toolbar did not identify the active HTTPS tab')
+    status=popup_text()
+    assert 'SolCrypt provides' in status, status
+    print('PASS real Brave action popup identified the active HTTPS provider',flush=True)
     toolbar.close()
     b.close()
 wm.terminate()

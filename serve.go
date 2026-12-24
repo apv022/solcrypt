@@ -43,7 +43,9 @@ func (a *App) buildHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		// Secrets pass through action responses: never let a proxy or the browser cache them.
+		// Revalidate unversioned UI modules after an in-place desktop upgrade.
+		w.Header().Set("Cache-Control", "no-cache")
+		// Never store action responses containing secrets.
 		if strings.HasPrefix(r.URL.Path, "/_sol/actions/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}

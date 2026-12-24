@@ -211,15 +211,18 @@ func normalizeArgs(raw json.RawMessage) ([]byte, *hostError) {
 
 // pingResult is what the "ping" action answers.
 type pingResult struct {
-	Host    string `json:"host"`
-	Version string `json:"version"`
-	Sol     string `json:"sol"`               // the sol binary the host would run, "" if none found
-	SolDir  string `json:"sol_dir,omitempty"` // SOL_DIR passed to sol, if any
+	NostrPopup bool   `json:"nostr_popup"`
+	Host       string `json:"host"`
+	Version    string `json:"version"`
+	Sol        string `json:"sol"`               // the sol binary the host would run, "" if none found
+	SolDir     string `json:"sol_dir,omitempty"` // SOL_DIR passed to sol, if any
 }
 
 func (h *host) ping() pingResult {
 	bin, _ := findSol(h.cfg)
-	return pingResult{Host: "solcrypt-native", Version: version, Sol: bin, SolDir: h.cfg.solDir()}
+	_, request := allowedActions["solcrypt.nostr_request"]
+	_, decide := allowedActions["solcrypt.nostr_decision"]
+	return pingResult{NostrPopup: request && decide, Host: "solcrypt-native", Version: version, Sol: bin, SolDir: h.cfg.solDir()}
 }
 
 func truncate(s string, n int) string {

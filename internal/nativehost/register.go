@@ -21,10 +21,10 @@ func register(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return registerAt(args, out, bin)
+	return registerAt(args, out, bin, false)
 }
 
-func registerAt(args []string, out io.Writer, bin string) error {
+func registerAt(args []string, out io.Writer, bin string, channel bool) error {
 	if runtime.GOOS != "linux" || len(args) != 1 {
 		return errors.New("usage on Linux: solcrypt-native register brave|chromium|chrome")
 	}
@@ -58,11 +58,28 @@ func registerAt(args []string, out io.Writer, bin string) error {
 	path := filepath.Join(chosen.Dir, hostName+".json")
 	data := manifestJSON(false, bin, []string{devChromeID}, "")
 	if current, err := os.ReadFile(path); err == nil {
-		if !bytes.Equal(current, data) {
-			return errors.New("different registration already exists, left unchanged. Use Test connection in extension options")
+		if bytes.Equal(current, data) {
+			fmt.Fprintln(out, "Already registered for", chosen.Browser)
+			return nil
 		}
-		fmt.Fprintln(out, "Already registered for", chosen.Browser, "— use Test connection in extension options.")
-		return nil
+		// Preserve an exact older SolCrypt registration. Never execute its
+		// target, alter its allowlist, or replace a conflicting registration.
+		var old chromeManifest
+		if !channel || len(current) > 8192 || json.Unmarshal(current, &old) != nil ||
+			!filepath.IsAbs(old.Path) || filepath.Clean(old.Path) != old.Path || filepath.Base(old.Path) != "solcrypt-native" ||
+			!bytes.Equal(current, manifestJSON(false, old.Path, []string{devChromeID}, "")) {
+			return errors.New("conflicting registration")
+		}
+		path = filepath.Join(chosen.Dir, "app.solcrypt.channel.json")
+		data = bytes.Replace(data, []byte(hostName), []byte("app.solcrypt.channel"), 1)
+		if existing, e := os.ReadFile(path); e == nil {
+			if !bytes.Equal(existing, data) {
+				return errors.New("conflicting channel")
+			}
+			return nil
+		} else if !errors.Is(e, os.ErrNotExist) {
+			return e
+		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -85,7 +102,13 @@ func registerAt(args []string, out io.Writer, bin string) error {
 	missing := errors.Is(err, os.ErrNotExist)
 	if err == nil {
 		var old config
-		if json.Unmarshal(b, &old) != nil || old.SolDir != local.SolDir || old.SolBin != local.SolBin {
+		if json.Unmarshal(b, &old) != nil {
+			return errors.New("invalid helper configuration")
+		}
+		if channel && old.SolDir == "" && local.SolDir == filepath.Join(home, ".local", "share", "sol") {
+			old.SolDir = local.SolDir
+		}
+		if old.SolDir != local.SolDir || old.SolBin != local.SolBin {
 			return errors.New("existing helper settings differ, left unchanged. Check SOL_DIR and SOL_BIN")
 		}
 	} else if !missing {

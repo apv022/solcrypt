@@ -4,11 +4,14 @@
 const el = id => document.getElementById(id);
 const port = chrome.runtime.connect({ name: 'nostr-review' });
 port.onDisconnect.addListener(() => { el('password').value = ''; window.close(); });
-port.onMessage.addListener(({ client, method, event, keys }) => {
+port.onMessage.addListener(({ client, method, event, keys, preferred }) => {
   const profile = event?.kind === 0;
-  el('operation').textContent = !event ? 'Share your public key?' : profile ? 'Replace your public profile?' : 'Sign a public note?';
+  el('operation').textContent = !event ? 'Share your public key?' : ({
+    0:'Replace your public profile?', 1:'Sign a public note?', 7:'Publish a reaction?',
+    1111:'Publish a public comment?', 30023:'Publish or replace a public article?',
+  })[event.kind] || 'Unsupported request';
   el('origin').textContent = client;
-  el('method').textContent = method + ' · one request only';
+  el('method').textContent = method + (event ? ' · kind ' + event.kind : '') + ' · one request only';
   el('warning').textContent = profile ? 'Omitted fields may disappear. Links, NIP-05 and Lightning addresses are unverified. No payment is authorized.' :
     'Deny unexpected requests, even from familiar sites.';
   if (event) {
@@ -20,13 +23,16 @@ port.onMessage.addListener(({ client, method, event, keys }) => {
     radio.type = 'radio';
     radio.name = 'identity';
     radio.value = key.Hex;
-    radio.checked = keys.length === 1;
+    radio.checked = keys.length === 1 || key.Hex === preferred;
     label.append(radio, ' ', key.Npub, document.createElement('br'), key.Hex);
     el('keys').append(label);
   }
   el('allow').disabled = !keys.length;
   if (!keys.length) el('status').textContent = 'No matching identity in this vault.';
 });
+el('mute').onclick = e => {
+  if (e.isTrusted && document.hasFocus()) port.postMessage({mute:true});
+};
 el('deny').onclick = e => { if (e.isTrusted) window.close(); };
 el('allow').onclick = e => {
   if (!e.isTrusted || !document.hasFocus() || el('allow').disabled) return;
@@ -38,5 +44,5 @@ el('allow').onclick = e => {
   }
   el('allow').disabled = true;
   el('password').value = '';
-  port.postMessage({ key, password });
+  port.postMessage({ key, password, remember:el('remember').checked });
 };

@@ -278,6 +278,7 @@ func serveUpdate(in io.Reader, out io.Writer, root, v string, f files, ask func(
 	if err != nil || r.Version != q[2] || r.Token != q[1] {
 		return refused
 	}
+	automatic := opted(root, h)
 	status := "current"
 	if newer(v, r.Version) {
 		status = "available"
@@ -293,11 +294,14 @@ func serveUpdate(in io.Reader, out io.Writer, root, v string, f files, ask func(
 			return refused
 		} else {
 			status = "installed"
+			if automatic && setAutomatic(root, true) != nil {
+				automatic = false
+			}
 		}
 	default:
 		return refused
 	}
-	result, _ := json.Marshal(map[string]string{"status": status, "version": v})
+	result, _ := json.Marshal(map[string]string{"status": status, "version": v, "automatic": strconv.FormatBool(automatic)})
 	if err := binary.Write(out, binary.LittleEndian, uint32(len(result))); err != nil {
 		return err
 	}

@@ -18,11 +18,13 @@ import (
 
 func init() {
 	prepare = prepareDesktop
+	refreshExtension = refreshInstalled
+	folderStatus = managedStatus
 	dialogAvailable = func() bool { return dialogPath() != "" }
 }
 
 func dialogPath() string {
-	for _, path := range []string{"/usr/bin/kdialog", "/usr/bin/zenity"} {
+	for _, path := range []string{"/usr/bin/kdialog", "/usr/bin/zenity", "/usr/bin/xdg-open"} {
 		if installedFile(path, true) {
 			return path
 		}
@@ -34,6 +36,9 @@ func desktopConsent(ctx context.Context, title, text string) bool {
 	path := dialogPath()
 	if path == "" {
 		return false
+	}
+	if path == "/usr/bin/xdg-open" {
+		return fileReview(ctx, title, text, func(file string) error { return launchReview(ctx, file) })
 	}
 	kde := path == "/usr/bin/kdialog"
 	args := []string{"--question", "--default-cancel", "--title=" + title, "--text=" + text}
@@ -100,7 +105,7 @@ func prepareDesktop(ctx context.Context, browser string, active func() bool) (st
 			return "", solcrypt.DesktopStage("desktop_registration")
 		}
 	}
-	for _, p := range []string{filepath.Join(config, "solcrypt", "native.json"), filepath.Join(profile, "NativeMessagingHosts", "app.solcrypt.native.json")} {
+	for _, p := range []string{filepath.Join(config, "solcrypt", "native.json"), filepath.Join(profile, "NativeMessagingHosts", "app.solcrypt.native.json"), filepath.Join(profile, "NativeMessagingHosts", "app.solcrypt.channel.json")} {
 		if st, err := os.Lstat(p); !errors.Is(err, os.ErrNotExist) && (err != nil || !st.Mode().IsRegular() || st.Size() > 8192 || st.Mode().Perm()&0022 != 0 || st.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid())) {
 			return "", solcrypt.DesktopStage("desktop_registration")
 		}
@@ -115,7 +120,16 @@ func prepareDesktop(ctx context.Context, browser string, active func() bool) (st
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	text := "Prepare SolCrypt " + v + " for " + browser + " in your home folder and register its local vault and update helpers? Only approve if you just clicked Install or update in SolCrypt Settings."
+	text := "Prepare SolCrypt " + v + " for " + browser + " in your home folder and register its local vault and update helpers? A recognized older helper stays installed alongside the signed app helper. Only approve if you just clicked Install or update in SolCrypt Settings."
+	automatic := solcrypt.AutomaticRequested(ctx)
+	if automatic {
+		if _, err := os.Lstat(helper); !errors.Is(err, os.ErrNotExist) {
+			return "", solcrypt.DesktopStage("desktop_helper")
+		}
+		text += " Enable future automatic refresh of the shared managed folder from signed app upgrades until disabled. Brave or Chromium controls activation."
+	} else {
+		text += " Automatic folder refresh will be off."
+	}
 	if !active() || !desktopConsent(ctx, "SolCrypt extension", text) || !active() {
 		return "", solcrypt.DesktopStage("desktop_consent")
 	}
@@ -171,6 +185,9 @@ func prepareDesktop(ctx context.Context, browser string, active func() bool) (st
 		return "", solcrypt.DesktopStage("desktop_registration")
 	}
 	if change && stage(root, v, f, parent) != nil {
+		return "", solcrypt.DesktopStage("desktop_permission")
+	}
+	if !active() || setAutomatic(root, automatic) != nil {
 		return "", solcrypt.DesktopStage("desktop_permission")
 	}
 	return path, nil

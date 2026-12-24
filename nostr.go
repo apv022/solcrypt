@@ -75,6 +75,7 @@ func readKey(st *vault.State, vk []byte, pub string) (*btcec.PrivateKey, error) 
 }
 
 type ownerInput struct {
+	Remember                                             bool
 	Op, Password, Passphrase, Backup, Key, Token, Client string
 	popup                                                bool
 }
@@ -129,6 +130,9 @@ func (a *App) ownerOperation(ctx context.Context, c sol.Call, popup bool) (any, 
 		defer a.mu.Unlock()
 		if a.st != st || a.signer.pending == nil || a.signer.pending.popup != popup || a.signer.pending.Token != in.Token {
 			return nil, denied
+		}
+		if popup && in.Remember {
+			a.signer.remember(a.signer.pending, "", a.now())
 		}
 		a.signer.cancelPending()
 		return true, nil
@@ -214,6 +218,18 @@ func (a *App) manageSigner(ctx context.Context, st *vault.State, vk []byte, in o
 		}
 		a.signer.cancelClient(a.signer.remote.client)
 		return true, nil
+	case "forget":
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		k := [2]string{in.Client, in.Key}
+		if _, ok := a.signer.rules[k]; !ok || a.st != st {
+			return nil, denied
+		}
+		delete(a.signer.rules, k)
+		if p := a.signer.pending; p != nil && p.popup && p.Client == in.Client && p.scope() == in.Key {
+			a.signer.cancelPending()
+		}
+		return true, nil
 	case "revoke":
 		if !validClient(in.Client) {
 			return nil, denied
@@ -273,6 +289,8 @@ func (a *App) saveSigner(ctx context.Context, st *vault.State, name, value strin
 }
 
 type reviewState struct {
+	Rules     []signerRule
+	Preferred string
 	Recent    []string
 	Remote    string
 	Listening bool
@@ -283,6 +301,10 @@ type reviewState struct {
 
 func (a *App) review() reviewState {
 	r := reviewState{Pending: a.signer.pending}
+	a.signer.prune(a.now())
+	for _, rule := range a.signer.rules {
+		r.Rules = append(r.Rules, rule)
+	}
 	if r.Pending != nil && r.Pending.popup {
 		r.Pending = nil
 	}

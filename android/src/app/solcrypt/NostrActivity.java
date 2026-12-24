@@ -30,6 +30,11 @@ public class NostrActivity extends BaseActivity {
     private long epoch, deadline;
     private EditText password;
     private boolean busy;
+    private String scope, socialTitle;
+    private long choiceGeneration;
+    private android.widget.CheckBox prefer;
+    private LinearLayout passwordActions, biometricActions;
+    private android.widget.TextView authHint;
     private String kid;
     private android.os.CancellationSignal pending;
     private Runnable afterFocus;
@@ -61,6 +66,12 @@ public class NostrActivity extends BaseActivity {
         boolean justApproved = session == previous.get() && epoch == previousEpoch && SystemClock.elapsedRealtime() < until;
         try {
             if (android.os.Build.VERSION.SDK_INT >= 31) getWindow().setHideOverlayWindows(true);
+            // Quartz dispatches rejections only when the id matches, even for a locked vault.
+            if (!creating) {
+                client = caller();
+                id = getIntent().getStringExtra("id");
+                if (id != null && !id.matches("[A-Za-z0-9._:-]{1,128}")) { id = null; throw new SecurityException(); }
+            }
             if (state != null) throw new SecurityException();
             if (repo.vault() == null) {
                 android.widget.Toast.makeText(this, "Unlock SolCrypt first, then retry in the requesting app.", android.widget.Toast.LENGTH_LONG).show();
@@ -82,9 +93,6 @@ public class NostrActivity extends BaseActivity {
                 button(col, "Create identity", null, false);
             } else {
                 Intent in = getIntent();
-                client = caller();
-                id = in.getStringExtra("id");
-                if (id != null && !id.matches("[A-Za-z0-9._:-]{1,128}")) { id = null; throw new SecurityException(); }
                 if (!Intent.ACTION_VIEW.equals(in.getAction()) || !"nostrsigner".equals(in.getScheme())
                         || in.hasCategory(Intent.CATEGORY_BROWSABLE) || in.hasExtra("callback")
                         || in.hasExtra("callbackUrl") || in.getClipData() != null || Nostr.blocked(repo.vault(), client))
@@ -112,11 +120,31 @@ public class NostrActivity extends BaseActivity {
                         throw rejected;
                     }
                 }
+                scope = sign ? "sign_event kind " + event.get("kind") : method;
+                choiceGeneration = session.choices.generation();
+                app.solcrypt.core.SignerChoices.Choice rule = session.choices.lookup(client, scope, SystemClock.elapsedRealtime());
+                if (rule != null && rule.denied()) {
+                    android.widget.Toast.makeText(this, "Temporarily denied. Reset in SolCrypt → Settings → Nostr.", android.widget.Toast.LENGTH_LONG).show();
+                    throw new SecurityException();
+                }
+                if (sign) {
+                    long kind = (Long) event.get("kind");
+                    socialTitle = kind == 7 ? "Publish a reaction" : kind == 1111 ? "Publish a public comment"
+                            : kind == 30023 ? "Publish or replace a public article" : null;
+                }
                 upload = sign && Long.valueOf(24242).equals(event.get("kind"));
                 profile = sign && Long.valueOf(0).equals(event.get("kind"));
                 clear = sign && Long.valueOf(10011).equals(event.get("kind"));
-                col.addView(Ui.title(this, upload ? "Authorize a Blossom upload" : clear ? "Publish an empty external identity list?" : profile ? "Replace your public profile" : sign ? "Sign one public text note" : "Share a public key"));
+                col.addView(Ui.title(this, socialTitle != null ? socialTitle : upload ? "Authorize a Blossom upload" : clear ? "Publish an empty external identity list?" : profile ? "Replace your public profile" : sign ? "Sign one public text note" : "Share a public key"));
                 line(col, client);
+                line(col, scope + " · one request only");
+                if (!sign && in.hasExtra("permissions")) {
+                    String requested = in.getStringExtra("permissions");
+                    if (requested == null || requested.length() > 4096) throw new SecurityException();
+                    // Never import requested grants. Render only bounded method names and numeric kinds.
+                    java.util.Set<String> extras = app.solcrypt.core.SignerChoices.requested(requested);
+                    if (!extras.isEmpty()) line(col, "Requested separately, not granted by login:\n" + android.text.TextUtils.join("\n", extras));
+                }
                 if (sign) {
                     line(col, "Kind " + event.get("kind") + " · created_at " + event.get("created_at"));
                     if (upload) {
@@ -167,30 +195,68 @@ public class NostrActivity extends BaseActivity {
                     if (seen.containsKey(replay) || seen.size() >= 1024) throw new SecurityException();
                     seen.put(replay, deadline + 300000);
                 }
-                boolean biometric = NostrBio.enabled(this, kid) && NostrBio.supported(this);
-                line(col, biometric ? "Use biometrics below or enter your master password." : "Enter your master password to approve or block.");
-                col.addView(password, Ui.matchWrap(this, 10));
-                for (String hex : repo.vault().nostrKeys()) {
-                    if (!sign || hex.equals(current)) {
-                        col.addView(Ui.label(this, "Public identity"), Ui.matchWrap(this, 22));
-                        line(col, Nostr.npub(hex));
-                        line(col, hex);
-                        if (biometric) {
-                            Button auth = Ui.button(this, "Approve once with biometrics", true);
-                            auth.setOnClickListener(new View.OnClickListener() {
-                                public void onClick(View v) { authenticate(hex, auth); }
-                            });
-                            action(col, auth);
-                        }
-                        button(col, "Approve once with password", hex, false);
-                    }
+                boolean optedIn = NostrBio.enabled(this, kid);
+                String unavailable = NostrBio.unavailable(this);
+                boolean biometric = optedIn && unavailable == null;
+                authHint = Ui.text(this, biometric ? "Biometric approvals are on. Review this request before touching the button."
+                        : unavailable != null ? unavailable + " Use your password for this request."
+                        : "Password approval. To enable fingerprints, open SolCrypt → Identities → Nostr identity → Enable biometric approvals.", 16, R.color.text);
+                col.addView(authHint, Ui.matchWrap(this, 14));
+                prefer = new android.widget.CheckBox(this);
+                prefer.setText("Prefer the selected identity for this app and operation for 10 minutes or until lock. Always confirm.");
+                prefer.setTextColor(getColor(R.color.text));
+                prefer.setSaveEnabled(false);
+                prefer.setFilterTouchesWhenObscured(true);
+                col.addView(prefer, Ui.matchWrap(this, 12));
+                biometricActions = Ui.column(this);
+                passwordActions = Ui.column(this);
+                passwordActions.addView(password, Ui.matchWrap(this, 10));
+                java.util.List<String> ordered = repo.vault().nostrKeys();
+                if (rule != null && ordered.remove(rule.preferred)) {
+                    ordered.add(0, rule.preferred);
+                    line(col, "Preferred identity first. Review and confirm again.");
                 }
-
+                for (String hex : ordered) {
+                    if (sign && !hex.equals(current)) continue;
+                    if (biometric) {
+                        identity(biometricActions, hex);
+                        Button auth = Ui.button(this, "Approve once with biometrics", true);
+                        auth.setOnClickListener(new View.OnClickListener() {
+                            public void onClick(View v) { authenticate(hex); }
+                        });
+                        action(biometricActions, auth);
+                    }
+                    identity(passwordActions, hex);
+                    button(passwordActions, "Approve once with password", hex, false);
+                }
+                if (biometric) {
+                    Button fallback = Ui.flat(this, "Use password or block app");
+                    fallback.setOnClickListener(new View.OnClickListener() {
+                        public void onClick(View v) { if (!busy) showPassword("Use your vault password for this request."); }
+                    });
+                    action(biometricActions, fallback);
+                    passwordActions.setVisibility(View.GONE);
+                    col.addView(biometricActions, Ui.matchWrap(this, 8));
+                }
+                col.addView(passwordActions, Ui.matchWrap(this, 8));
             }
             Button deny = Ui.flat(this, "Cancel");
             deny.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { reject(); } });
             action(col, deny);
-            if (!creating) button(col, "Block this app with password", null, true);
+            if (!creating) {
+                button(passwordActions, "Block this app with password", null, true);
+                Button mute = Ui.flat(this, "Deny this operation for all identities in this app for 10 minutes or until lock");
+                mute.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                    if (busy || !isResumedNow() || !hasWindowFocus() || isFinishing()) return;
+                    synchronized (session) {
+                        if (session == repo.session() && epoch == session.epoch() && choiceGeneration == session.choices.generation()
+                                && SystemClock.elapsedRealtime() < deadline && repo.vault() != null)
+                            session.choices.remember(client, scope, null, SystemClock.elapsedRealtime());
+                    }
+                    reject();
+                }});
+                action(col, mute);
+            }
             timer.postDelayed(new Runnable() { public void run() { reject(); } }, 60000);
         } catch (Exception | LinkageError e) { reject(); }
     }
@@ -230,7 +296,19 @@ public class NostrActivity extends BaseActivity {
         col.addView(b, Ui.matchWrap(this, 14));
     }
 
-    private void authenticate(String key, Button auth) {
+    private void identity(LinearLayout col, String hex) {
+        col.addView(Ui.label(this, "Public identity"), Ui.matchWrap(this, 16));
+        line(col, Nostr.npub(hex));
+        line(col, hex);
+    }
+
+    private void showPassword(String reason) {
+        biometricActions.setVisibility(View.GONE);
+        authHint.setText(reason);
+        passwordActions.setVisibility(View.VISIBLE);
+    }
+
+    private void authenticate(String key) {
         if (busy || !isResumedNow() || !hasWindowFocus() || isFinishing()) return;
         busy = true;
         password.setText("");
@@ -239,7 +317,7 @@ public class NostrActivity extends BaseActivity {
         try {
             byte[] binding = Json.write(java.util.Arrays.asList(kid, epoch, deadline, client, id, method, key, raw))
                     .getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            String operation = upload ? "Authorize file upload" : profile ? "Replace profile" : clear ? "Clear social proofs" :
+            String operation = socialTitle != null ? socialTitle : upload ? "Authorize file upload" : profile ? "Replace profile" : clear ? "Clear social proofs" :
                     "sign_event".equals(method) ? "Sign public note" : "Share public key";
             NostrBio.ask(this, kid, operation, binding, signal, new NostrBio.Result() {
                 public void success(Runnable proof) {
@@ -263,8 +341,9 @@ public class NostrActivity extends BaseActivity {
                     if (pending != signal) return;
                     cancelPrompt();
                     busy = false;
-                    auth.setVisibility(View.GONE);
-                    android.widget.Toast.makeText(NostrActivity.this, "Biometrics unavailable. Use your master password.", android.widget.Toast.LENGTH_LONG).show();
+                    showPassword(NostrBio.enabled(NostrActivity.this, kid)
+                            ? "Biometrics locked or unavailable. Use your vault password."
+                            : "Biometric key invalid. Use your password and re-enable approvals in Identities.");
                 }
             });
         } catch (RuntimeException e) { reject(); }
@@ -336,7 +415,7 @@ public class NostrActivity extends BaseActivity {
                     setContentView(success);
                     return;
                 }
-                if (!client.equals(caller()) || Nostr.blocked(repo.vault(), client)) throw new SecurityException();
+                if (choiceGeneration != session.choices.generation() || !client.equals(caller()) || Nostr.blocked(repo.vault(), client)) throw new SecurityException();
                 if (block) {
                     repo.commit(Collections.singletonList(Nostr.block(repo.vault(), client)));
                     reject();
@@ -358,6 +437,7 @@ public class NostrActivity extends BaseActivity {
                 } else {
                     out.putExtra("result", key).putExtra("package", getPackageName());
                 }
+                if (prefer.isChecked()) session.choices.remember(client, scope, key, SystemClock.elapsedRealtime());
                 setResult(RESULT_OK, out);
                 finish();
             }

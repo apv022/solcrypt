@@ -148,14 +148,14 @@ static server and open the page to run it by hand.
 
 See the repository README for the one-time setup. This mode requires a standard
 user-owned local Sol installation, profile and home directory, a filesystem with
-atomic directory exchange and a desktop with Zenity or KDialog. Use only your
+atomic directory exchange and a desktop with KDialog, Zenity or xdg-open. Use only your
 verified installed SolCrypt app. The old ZIP and the standalone native helper
 cannot perform setup. The updater has its own extension-only native host.
 
 On Arch, use an isolated OS account, disposable Brave profile and test Sol vault.
 1. Load 0.3.7, record its ID and a harmless extension storage preference. Check
    a dummy login and NIP-07 with a local HTTPS test client. Keep the extension.
-2. Install signed 0.3.10 locally, use Settings → Browser extension → Install or update, confirm and load the current
+2. Install signed 0.3.13 or later locally, use Settings → Browser extension → Install or update, confirm and load the current
    directory once. Confirm the same ID and preference. Test connection.
 3. With the next verified build, check from Settings, cancel the desktop prompt,
    verify no change, then approve and click Reload in Brave. Verify reload, ID, storage, fill, login save,
@@ -170,8 +170,11 @@ Unlock the local SolCrypt vault, open the HTTPS site in a regular browser
 window and select browser extension login. Check the exact origin in the
 SolCrypt window, choose your public identity, enter your vault password
 there and press **Approve once**. Never enter it on the site. Closing the
-window denies the request. Only a public key, a kind 0 profile or a kind 1
-note can be approved here. Each decision expires within a minute. Sites may
+window denies the request. Review a public key, profile (0), note (1), reaction (7), event comment
+(1111) or article (30023). Choosing a preferred key never skips confirmation.
+Denying an operation for ten minutes covers every identity for that origin
+and operation or kind. Open **Settings → Nostr → Review → Reset to ask**
+to remove a choice. Locking the vault clears these temporary choices. Each decision expires within a minute. Sites may
 give up sooner. Primal web source 17de99fb races login against three seconds
 and retries, with an eight-second timeout on its signer call.
 

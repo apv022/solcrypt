@@ -39,6 +39,9 @@ func (a *App) issueDesktopTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if check {
+		if a.cfg.ManagedStatus != nil {
+			w.Header().Set("X-SolCrypt-Folder", a.cfg.ManagedStatus())
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -50,7 +53,10 @@ func (a *App) issueDesktopTicket(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) desktopExtension(ctx context.Context, c sol.Call) (any, error) {
-	var in struct{ Browser, Ticket, Password string }
+	var in struct {
+		Browser, Ticket, Password string
+		Automatic                 bool
+	}
 	if !a.localHuman(c) || a.cfg.Desktop == nil || len(c.Args) > 8192 || c.Decode(&in) != nil || in.Password == "" || in.Ticket == "" ||
 		(in.Browser != "brave" && in.Browser != "chromium") {
 		return nil, sol.Errorf("forbidden", "Local extension setup denied")
@@ -71,7 +77,7 @@ func (a *App) desktopExtension(ctx context.Context, c sol.Call) (any, error) {
 	if err != nil || !active() {
 		return nil, sol.Errorf("unauthorized", "Could not reauthenticate")
 	}
-	path, err := a.cfg.Desktop(ctx, in.Browser, active)
+	path, err := a.cfg.Desktop(context.WithValue(ctx, automaticKey{}, in.Automatic), in.Browser, active)
 	if err != nil || !active() {
 		if stage, ok := err.(DesktopStage); ok && active() {
 			return nil, sol.Errorf("unavailable", string(stage))
@@ -89,3 +95,12 @@ func (a *App) desktopExtension(ctx context.Context, c sol.Call) (any, error) {
 type DesktopStage string
 
 func (s DesktopStage) Error() string { return string(s) }
+
+type automaticKey struct{}
+
+// AutomaticRequested reports the choice for this authenticated desktop ticket.
+// It still requires independent consent on the local machine.
+func AutomaticRequested(ctx context.Context) bool {
+	on, _ := ctx.Value(automaticKey{}).(bool)
+	return on
+}

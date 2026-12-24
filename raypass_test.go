@@ -792,11 +792,11 @@ func TestOrphanedVault(t *testing.T) {
 
 func TestServesUI(t *testing.T) {
 	e := newEnv(t)
-	for _, p := range []string{"/", "/kit/kit.css", "/sol.js"} {
+	for _, p := range []string{"/", "/kit/kit.css", "/sol.js", "/tools.js"} {
 		w := httptest.NewRecorder()
 		e.a1.Handler().ServeHTTP(w, httptest.NewRequest("GET", p, nil))
-		if w.Code != http.StatusOK {
-			t.Fatalf("%s: %d", p, w.Code)
+		if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-cache" {
+			t.Fatalf("%s: %d, cache %q", p, w.Code, w.Header().Get("Cache-Control"))
 		}
 	}
 	w := httptest.NewRecorder()

@@ -16,6 +16,7 @@ public final class Session {
     private final List<VaultEntry> entries = new ArrayList<>();
     private final Clock clock;
     private byte[] vk;
+    public final SignerChoices choices = new SignerChoices();
     private long epoch;
     /** Changes even on an immediate lock and unlock. */
     public synchronized long epoch() { return epoch; }
@@ -133,6 +134,7 @@ public final class Session {
     /** Wipes the key and every decrypted value. */
     public synchronized void lock() {
         epoch++;
+        choices.clear();
         Crypto.wipe(vk);
         vk = null;
         vault.wipe();

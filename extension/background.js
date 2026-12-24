@@ -25,9 +25,12 @@ const SAVE_TTL = 5 * 60 * 1000;
 const USER_TTL = 10 * 60 * 1000;
 const EXT_ORIGIN = chrome.runtime.getURL('');
 
-const native = new NativeClient(() => chrome.runtime.connectNative(HOST), {
+// Only a trusted Options click may select the fixed side-by-side channel.
+const selected = chrome.storage.local ? chrome.storage.local.get('signedChannel').then(
+  x => x.signedChannel === true ? 'app.solcrypt.channel' : HOST) : Promise.resolve(HOST);
+const native = selected.then(name => new NativeClient(() => chrome.runtime.connectNative(name), {
   lastError: (port) => chrome.runtime.lastError || port.error || null,
-});
+}));
 
 // ---- status cache ---------------------------------------------------------------------------
 
@@ -36,7 +39,7 @@ let status = null;
 
 async function call(action, args = {}) {
   try {
-    const res = await native.call(action, args);
+    const res = await (await native).call(action, args);
     if (action === 'solcrypt.status') status = res;
     if (action === 'solcrypt.unlock' && status) status = { ...status, locked: false };
     if (action === 'solcrypt.lock' && status) status = { ...status, locked: true };
@@ -338,17 +341,17 @@ async function promptNostr(m, tab, origin, documentId) {
     stage = 'focus';
     if (!(await chrome.windows.get(tab.windowId)).focused || review !== r) throw Error();
     stage = 'native';
-    const { Pending:p, Keys:keys } = await call('solcrypt.nostr_request', {
+    const { Pending:p, Keys:keys, Preferred:preferred } = await call('solcrypt.nostr_request', {
       origin, id:m.id, method:m.method, event:m.event, popup:true,
     });
-    stage = 'incompatible';
+    stage = 'ticket';
     if (!p?.Token || p.Client !== origin || p.Method !== m.method) throw Error();
     if (review !== r) {
       await call('solcrypt.nostr_decision', { op:'deny', token:p.Token });
       return finished;
     }
     r.token = p.Token;
-    r.data = { client:origin, method:p.Method, event:p.Event,
+    r.data = { client:origin, preferred, method:p.Method, event:p.Event,
       keys:keys.filter(k => !p.Event?.pubkey || p.Event.pubkey === k.Hex) };
     stage = 'identity';
     if (!r.data.keys.length) throw Error();
@@ -367,9 +370,11 @@ async function promptNostr(m, tab, origin, documentId) {
     if (stage === 'native') {
       if (isLocked(e)) stage = 'locked';
       else if (e?.message === 'nostr_no_identity') stage = 'identity';
+      else if (e?.message === 'nostr_muted') stage = 'muted';
       else if (e?.message === 'nostr_blocked') stage = 'blocked';
       else if (e?.message === 'nostr_busy') stage = 'busy';
-      else if (e?.message === 'action not allowed through the browser extension' || e?.code === 'not_installed') stage = 'incompatible';
+      else if (e?.message === 'action not allowed through the browser extension') stage = 'legacy';
+      else if (e?.code === 'not_installed') stage = 'app';
       else if (e?.code === 'forbidden') stage = 'refused';
     }
     endReview(r, null, stage);
@@ -400,14 +405,19 @@ chrome.runtime.onConnect.addListener(port => {
   signerStatus(r.source, 'review', r.method);
   port.onDisconnect.addListener(() => endReview(r));
   port.postMessage(r.data);
-  port.onMessage.addListener(async ({ key, password }) => {
+  port.onMessage.addListener(async ({ key, password, remember, mute }) => {
     if (review !== r || r.busy) return;
     r.busy = true;
     try {
       const source = await chrome.tabs.get(r.source);
-      if (!source.active || new URL(source.url).origin !== r.origin || !r.data.keys.some(k => k.Hex === key) ||
+      if (!source.active || new URL(source.url).origin !== r.origin || (mute !== true && !r.data.keys.some(k => k.Hex === key)) ||
           !(await chrome.windows.get(r.windowId)).focused || review !== r) throw Error();
-      const value = await call('solcrypt.nostr_decision', { op:'approve', token:r.token, key, password });
+      if (mute === true) {
+        await call('solcrypt.nostr_decision', {op:'deny', token:r.token, remember:true});
+        endReview(r,null,'muted');
+        return;
+      }
+      const value = await call('solcrypt.nostr_decision', { op:'approve', token:r.token, key, password, remember:remember === true });
       if (new URL((await chrome.tabs.get(r.source)).url).origin !== r.origin) throw Error();
       endReview(r, value);
     } catch { endReview(r, null, "decision"); }
@@ -498,7 +508,7 @@ async function onExt(m) {
       await armClipboard(m.seconds);
       return {};
     case 'ext.ping': {
-      const host = await native.call('ping');
+      const host = await (await native).call('ping');
       let st = null, err = null;
       try { st = await call('solcrypt.status'); } catch (e) { err = errorOf(e); }
       return { host, status: st, error: err };

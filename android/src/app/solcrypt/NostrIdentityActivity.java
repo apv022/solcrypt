@@ -56,8 +56,12 @@ public final class NostrIdentityActivity extends BaseActivity {
         final String kid = session.keyring().id;
         final long epoch = session.epoch();
         final boolean enabled = NostrBio.enabled(this, kid);
-        if (!enabled && !NostrBio.supported(this)) return;
-        col.addView(Ui.label(this, "Approval on this device"), Ui.matchWrap(this, 20));
+        String unavailable = NostrBio.unavailable(this);
+        if (unavailable != null) {
+            col.addView(Ui.text(this, "Password approval required. " + unavailable, 16, R.color.text), Ui.matchWrap(this, 14));
+            if (!enabled) return;
+        }
+        col.addView(Ui.label(this, enabled ? "Biometric approvals enabled" : "Biometric approvals off"), Ui.matchWrap(this, 20));
         col.addView(Ui.text(this, "Use a strong biometric for each Nostr request in this vault. You must still review each request. This does not unlock your vault.", 16, R.color.text), Ui.matchWrap(this, 8));
         EditText pw = Ui.input(this, "Vault master password", true);
         pw.setSaveEnabled(false);
@@ -83,6 +87,7 @@ public final class NostrIdentityActivity extends BaseActivity {
                     try {
                         if (!verified || !kid.equals(session.keyring().id)) throw new SecurityException();
                         NostrBio.enable(NostrIdentityActivity.this, kid);
+                        Toast.makeText(NostrIdentityActivity.this, "Biometric approvals enabled for this vault. Review and confirm each request.", Toast.LENGTH_LONG).show();
                     } catch (Exception e) {
                         Toast.makeText(NostrIdentityActivity.this, "Could not enable biometric approvals. Check your master password and fingerprint settings.", Toast.LENGTH_LONG).show();
                     }

@@ -8,7 +8,7 @@ import (
 // RegisterChannel authorizes only the known fixed local browser entry point.
 // The caller verifies the owner-only alias to the installed signed executable.
 func RegisterChannel(browser, alias string) error {
-	return registerAt([]string{browser}, io.Discard, alias)
+	return registerAt([]string{browser}, io.Discard, alias, true)
 }
 
 // ServeChannel runs the same framed vault host as the standalone CLI. No

@@ -37,10 +37,12 @@ def password():
     shell('input','text','DisposableOnly56')
     shell('input','keyevent',111)
 def approve():
-    tap(scroll('^Approve once with biometrics$'))
+    button=scroll('^Approve once with biometrics$')
+    assert not any(n['class']=='android.widget.EditText' or label(n)=='Approve once with password' for n in ui())
+    tap(button)
     find('SolCrypt . Approve once')
     finger()
-    print('PASS separate native fingerprint prompt',flush=True)
+    print('PASS fresh native fingerprint with no password input',flush=True)
 def finger(number=1):
     subprocess.run(['adb','emu','finger','touch',str(number)],check=True,stdout=subprocess.DEVNULL,timeout=5)
     time.sleep(.4)
@@ -51,6 +53,9 @@ def enroll(number):
     shell('am','start','-W','-a','android.settings.FINGERPRINT_ENROLL' if number==1 else 'android.settings.FINGERPRINT_SETTINGS')
     for _ in range(18):
         nodes=ui()
+        if any(label(n) == "Pixel Launcher isn't responding" for n in nodes):
+            tap(next(n for n in nodes if label(n) == 'Wait'))
+            continue
         words=[label(n) for n in nodes if label(n) and n.get('password')!='true']
         print('Enrollment screen', [x[:35] for x in words if not re.search(r'\d',x)][:5],flush=True)
         if any(n.get('password')=='true' for n in nodes) or any('PIN' in x for x in words):
@@ -211,6 +216,20 @@ time.sleep(3)
 assert find('offlinefixture')['package']=='com.vitorpamplona.amethyst'
 print('PASS Amethyst offline profile edit, kind 0 review and local readback')
 
+# Enter Amethyst's own composer with a dummy share. The disposable UID is
+# still firewalled for both IP families by run.sh. No public publication.
+shell('am','start','-W','-a','android.intent.action.SEND','-t','text/plain','--es','android.intent.extra.TEXT','OfflineSolCryptNote','-n','com.vitorpamplona.amethyst/.ui.MainActivity')
+find('OfflineSolCryptNote',10)
+shell('input','keyevent',111)
+click('^Post$|^Publish$')
+find('Sign one public text note',10)
+find('android:com.vitorpamplona.amethyst:')
+scroll('OfflineSolCryptNote')
+approve()
+time.sleep(2)
+assert any(n['package']=='com.vitorpamplona.amethyst' for n in ui())
+print('PASS Amethyst offline post composer and kind 1 approval handoff',flush=True)
+
 # Keep the external app's asynchronous dialogs out of subsequent lock tests.
 shell('am','force-stop','com.vitorpamplona.amethyst')
 def attempt(mode):
@@ -249,6 +268,13 @@ tap(scroll('^Approve once with password$'))
 report(True)
 print('PASS enrollment change invalidated signer and required password',flush=True)
 
+attempt('mute')
+find('Share a public key')
+tap(scroll('^Deny this operation'))
+report()
+attempt('muted')
+report()
+print('PASS caller-scoped remembered rejection with matching request ID',flush=True)
 shell('am','start','-W','-n','app.solcrypt/.MainActivity','--activity-clear-top')
 click('^Lock$')
 find('^Unlock$')

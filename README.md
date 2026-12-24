@@ -138,23 +138,48 @@ Amethyst can ask separately to erase public social proofs. Decline if you want t
 keep them. A Lightning address in a profile is public and unverified. No payment
 is made. Use the password after enrollment changes and enable biometrics again.
 
+**Settings → Nostr → Nostr approvals and biometrics** also opens the approval
+settings on Android. Biometric vault unlock is separate. When approvals are
+enabled, tap **Approve once with biometrics** after review. Password entry
+stays hidden until you select **Use password or block app** or authentication
+is unavailable. A locked vault rejects the request. Unlock and retry.
+
+The Android signer and extension can remember a preferred identity or deny
+one operation for ten minutes or until lock. Denials apply to all identities
+for that app or site and event kind. Reset choices under **Settings → Nostr**
+on Android or **Settings → Nostr → Review** on desktop. Each signature still
+requires your review and authentication. Login grants no extra permissions.
+
 ## Browser extension
 
 **Brave or Chromium on a local Linux desktop with the signed 0.3.11 app or later.**
 The 0.3.10 app-only download lacked a required helper. Update SolCrypt through Sol
-first. If the desktop has neither KDialog nor Zenity, install one using your
-graphical package manager. On KDE, select **Approve once** and then OK in KDialog.
+first. From 0.3.13 the desktop can open a private local approval page via xdg-open
+when KDialog and Zenity are absent. On KDE select **Approve once** and OK in KDialog.
 Simply pressing Enter leaves consent denied.
 
 Open the local signed app and choose Settings → Browser extension → Install
-or update extension. Confirm your master password and the Zenity or KDialog
-prompt. Copy the folder path. In Brave open `brave://extensions`, enable
+or update extension. Confirm your master password and the separate desktop review. Copy the folder path. In Brave open `brave://extensions`, enable
 Developer mode if allowed, select Load unpacked, then in Home press Ctrl+H to show hidden folders.
 Open .solcrypt-extension, select current and click Open. Keep your existing extension installed. For subsequent updates press
 Reload on its card after preparing the new version in Settings. Verify the
 version and Test connection. No ZIP or terminal is required. Remote sessions,
 custom profile locations, conflicting registrations and headless hosts are
 unsupported. Permanent Firefox installs need a signed XPI.
+
+**Managed updates from 0.3.13.** Select automatic refresh before approving setup.
+This applies to the shared managed folder. The next signed Linux app starts
+with its matching extension package and refreshes only an intact enrolled
+folder. The signed helper alias follows the installed executable. In Brave,
+open **Extension options → Check installed app → Reload to activate** or reload
+SolCrypt at brave://extensions. Reopen existing sites. Brave can also activate
+the folder at browser restart. To stop refresh, clear the box and confirm setup.
+
+If an older standalone helper still answers Test connection but refuses Nostr,
+prepare the managed folder in Settings, load that folder once if necessary,
+then choose **Extension options → Connect signed helper**. The prior registration
+and executable are preserved. Only an exact SolCrypt registration and compatible
+local Sol configuration qualify. Unknown registrations remain untouched.
 
 **Terminal alternative for Linux, starting with 0.3.8.** Update the signed SolCrypt
 app locally through Sol first. Open your browser. In a local terminal run once

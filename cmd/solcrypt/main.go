@@ -16,6 +16,8 @@ import (
 
 var dialogAvailable func() bool
 var prepare func(context.Context, string, func() bool) (string, error)
+var folderStatus func() string
+var refreshExtension func()
 var desktop func([]string) error
 
 func main() {
@@ -31,10 +33,13 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if refreshExtension != nil {
+		refreshExtension()
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	// Logs carry no secrets: the app never passes vault content or request bodies to Logf.
-	app := solcrypt.New(api, solcrypt.Config{Logf: log.Printf, Desktop: prepare, DialogAvailable: dialogAvailable})
+	app := solcrypt.New(api, solcrypt.Config{Logf: log.Printf, Desktop: prepare, DialogAvailable: dialogAvailable, ManagedStatus: folderStatus})
 	if err := app.Run(ctx); err != nil {
 		log.Fatal(err)
 	}

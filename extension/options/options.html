@@ -29,6 +29,7 @@
 
   <section class="group card">
     <h2>Nostr sign-in</h2>
+    <p id="signer-capability" role="status">Test connection to check whether the native helper supports approval windows.</p>
     <p id="last-request" role="status">No request in the past ten minutes.</p>
     <p class="muted">On the login page, open the SolCrypt toolbar icon → Nostr sign-in to check the provider. Browser approvals open in a separate window and do not appear in Settings → Review.</p>
   </section>
@@ -36,9 +37,12 @@
   <section class="group card" id="updates" hidden>
     <h2>Extension updates</h2>
     <p class="muted">For unpacked Brave and Chromium on Linux. Update your signed SolCrypt desktop app first. The update uses its bundled extension and keeps your browser storage.</p>
+    <button class="btn" id="channel">Connect signed helper</button>
+    <p class="muted">For a legacy Linux helper, first use the local signed app’s Settings → Browser extension → Install or update extension. This switches to the registered helper for the managed folder and reloads SolCrypt. The old registration stays intact.</p>
     <p id="update-status" role="status"></p>
     <div class="actions"><button class="btn" id="check-update">Check installed app</button><button class="btn primary" id="apply-update" disabled>Update extension</button></div>
-    <p class="muted">Approve the desktop prompt only after clicking Update. Requires Zenity or KDialog. After reload, refresh open sites and test the connection again.</p>
+    <button class="btn primary" id="activate" hidden>Reload to activate</button>
+    <p class="muted">Enable automatic folder refresh in local SolCrypt Settings → Browser extension. Manual updates need a separate desktop approval. The desktop can open a private local approval page if no dialog utility is installed.</p>
   </section>
 
   <section class="group card">

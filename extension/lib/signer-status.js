@@ -10,9 +10,12 @@ const messages = {
   busy: 'Finish the other pending approval first.',
   locked: 'Unlock this computer’s SolCrypt vault, then retry.',
   identity: 'No matching Nostr identity. Check Identities in this computer’s unlocked vault.',
+  muted: 'Temporarily denied. Reset in SolCrypt Settings → Nostr → Review.',
   blocked: 'This site is blocked in the vault. No approval window will open.',
   refused: 'The request was refused. Check the requested method and the local owner session.',
-  incompatible: 'Update the signed desktop app and native host, then reload the extension.',
+  legacy: 'The connected helper refused Nostr. In local SolCrypt Settings → Browser extension, prepare the extension. Then use Extension options → Connect signed helper.',
+  app: 'Sol could not find the signer action. Check the installed app and helper location in Extension options.',
+  ticket: 'The app did not return a matching approval ticket. Check the local app and host versions in Extension options.',
   native: 'The local signer did not answer. Open Extension options and test the connection.',
   bridge: 'The extension could not start the request. Reload this tab.',
   window: 'The browser could not open the approval window. Check window restrictions.',
@@ -44,6 +47,13 @@ export async function provider(tab) {
     if (r?.provider === 'other') return 'Another provider controls window.nostr. Check other Nostr extensions and reload this site.';
     return 'SolCrypt provider missing. Reload and check this site’s extension permissions.';
   } catch {
-    return 'Bridge missing. Allow SolCrypt access to this site in Brave, then reload the page.';
+    // A tab left open across runtime.reload can keep a dead isolated world
+    // even with host access. Probe only the current HTTPS host, never its path.
+    const target = new URL(tab.url);
+    try {
+      const granted = await chrome.permissions.contains({origins:['https://' + target.hostname + '/*']});
+      if (!granted) return 'Bridge missing. Allow SolCrypt on this site in the browser, then reload the page.';
+    } catch { return 'Bridge missing. Check this site’s extension access and reopen it in a new tab.'; }
+    return 'Bridge missing despite reported site access. Open this site in a new tab after updating. Check browser restrictions if it persists.';
   }
 }

@@ -196,3 +196,42 @@ func TestChannelAlias(t *testing.T) {
 		t.Fatal("replaced an unrelated link")
 	}
 }
+
+func TestAutomaticRequiresCurrentReceipt(t *testing.T) {
+	root := t.TempDir()
+	os.Chmod(root, 0700)
+	v, f := fixture(t)
+	if stage(root, v, f, "") != nil {
+		t.Fatal("stage")
+	}
+	target := "1.11.0"
+	next := files{}
+	for name, b := range f {
+		next[name] = b
+	}
+	var m map[string]any
+	json.Unmarshal(f["manifest.json"], &m)
+	m["version"] = target
+	next["manifest.json"], _ = json.Marshal(m)
+	if refreshManaged(root, target, next) == nil {
+		t.Fatal("no opt-in")
+	}
+	if setAutomatic(root, true) != nil || refreshManaged(root, target, next) != nil {
+		t.Fatal("automatic refresh")
+	}
+	if refreshManaged(root, v, f) == nil || refreshManaged(root, target, next) == nil {
+		t.Fatal("downgrade or duplicate")
+	}
+	if restore(root) != nil || refreshManaged(root, target, next) == nil {
+		t.Fatal("rollback ignored")
+	}
+	if setAutomatic(root, true) != nil || setAutomatic(root, false) != nil || refreshManaged(root, target, next) == nil {
+		t.Fatal("disable")
+	}
+	if setAutomatic(root, true) != nil {
+		t.Fatal("enable")
+	}
+	if os.WriteFile(filepath.Join(root, "current", "background.js"), []byte("tampered"), 0600) != nil || refreshManaged(root, target, next) == nil {
+		t.Fatal("tamper")
+	}
+}

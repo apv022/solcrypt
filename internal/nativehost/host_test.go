@@ -233,7 +233,7 @@ func TestPing(t *testing.T) {
 	r := session(t, h, map[string]any{"id": 1, "action": "ping"})["1"]
 	var p pingResult
 	json.Unmarshal(r.Result, &p)
-	if !r.OK || p.Host != "solcrypt-native" || p.Sol == "" || p.SolDir != "/x/sol" {
+	if !r.OK || !p.NostrPopup || p.Host != "solcrypt-native" || p.Sol == "" || p.SolDir != "/x/sol" {
 		t.Fatalf("%+v %+v", r, p)
 	}
 }
