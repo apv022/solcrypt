@@ -1,7 +1,7 @@
 """Only run against disposable device B under CI's private X server."""
 import json, os, shutil, subprocess, sys, time
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, Error as PlaywrightError
 
 home = Path.home()
 assert os.environ.get('GITHUB_ACTIONS') == 'true' and home.name == 'homeB' and home.parent.name.startswith('solcrypt-e2e.')
@@ -11,6 +11,15 @@ managed = home / '.solcrypt-extension/current'
 app = 'http://solcrypt.localhost:' + sys.argv[1]
 extension = 'chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/options/options.html'
 password = 'e2e master password 2'
+
+def reload_click(page,selector):
+    # runtime.reload can destroy this exact target before CDP acknowledges
+    # mouse-up. The caller must verify version, storage and host in a new tab.
+    try:
+        page.click(selector,no_wait_after=True)
+    except PlaywrightError as error:
+        if 'Target page, context or browser has been closed' not in str(error) or not page.is_closed():
+            raise
 
 def setup(browser, version, deny=False, legacy=False):
     ui = browser.new_page()
@@ -143,7 +152,7 @@ with sync_playwright() as pw:
     activate.goto(extension)
     activate.click('#check-update')
     activate.locator('#activate:visible').wait_for()
-    activate.click('#activate',no_wait_after=True)
+    reload_click(activate,'#activate')
     manager.wait_for_timeout(1800)
     verify(b,'0.3.1')
     print('PASS opted-in folder advanced before opening Settings and activated from Options',flush=True)
@@ -189,9 +198,15 @@ with sync_playwright() as pw:
     assert opts.inner_text('#f-host')=='solcrypt-native dev'  # digest-pinned 0.3.6 shipped this version label
     opts.locator('#last-request').filter(has_text='helper refused').wait_for()
     print('PASS connected legacy helper reproduced missing approval',flush=True)
-    opts.click('#channel',no_wait_after=True)
+    reload_click(opts,'#channel')
     manager.wait_for_timeout(2000)
     verify(b,'0.3.13')
+    connected=b.new_page()
+    connected.goto(extension)
+    connected.click('#test')
+    connected.locator('#signer-capability').filter(has_text='accepts Nostr').wait_for()
+    assert connected.inner_text('#f-host')=='solcrypt-native 0.3.13'
+    connected.close()
     assert registration.read_bytes()==original
     fixture.reload()
     prompts(b,fixture,password)
