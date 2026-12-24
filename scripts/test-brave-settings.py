@@ -49,14 +49,22 @@ def setup(browser, version, deny=False, legacy=False):
             browser.new_cdp_session(ui).send('Page.reload',dict(ignoreCache=True))
         if not ui.locator('[data-s=desktop]').count():
             ui.locator('[data-view="settings"]').first.click()
-    if version!='0.3.12': ui.check('#desktop-auto')
+    if version!='0.3.12':
+        if deny:
+            ui.set_viewport_size(dict(width=740,height=630))
+            assert not ui.is_checked('#desktop-auto')
+            assert not ui.locator('.manual-setup').evaluate('e=>e.open')
+        button.scroll_into_view_if_needed()
+        assert button.is_visible() and button.inner_text()=='Install or update extension'
+        assert button.evaluate('e=>{const r=e.getBoundingClientRect();return r.width>100 && r.height>=36 && e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}')
+        ui.check('#desktop-auto')
     button.evaluate('b=>b.click()')
     assert not ui.locator('.dlg-form').count()
     if deny:
         ui.route('**/desktop-ticket',lambda route: route.fulfill(status=503))
         button.click()
         button.locator('xpath=self::*[not(@disabled)]').wait_for()
-        assert 'Install KDialog' in ui.inner_text('#desktop-status') and not ui.locator('.dlg-form').count()
+        assert 'No local confirmation tool' in ui.inner_text('#desktop-status') and not ui.locator('.dlg-form').count()
         ui.unroute('**/desktop-ticket')
         button.click()
         ui.fill('.dlg-form input[name=p1]','incorrect fixture')

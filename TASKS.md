@@ -359,3 +359,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Handle confirmed Options target destruction during reload only. Verify Nostr capability and exact version through a new Options document after the side-by-side switch.
 
 - Add foreground follow lists, nonempty public relay lists and authenticated text-note reposts. Bind remembered choices to a single identity for the verified caller and operation. Exercise Brave popup approvals, Android biometric review and offline Amethyst follow with disposable accounts. Keep direct messages, generic reposts and silent allows out of scope until a separate safe design is reviewed.
+- Put signed Linux extension setup and activation first. Keep automatic refresh opt-in, distinguish update registration failures, move developer downloads under advanced help and check button visibility and hit testing in a narrow installed Brave window.
