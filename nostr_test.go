@@ -303,6 +303,11 @@ func TestBIP340SharedSigningVectors(t *testing.T) {
 const profileFixture = `{"name":"demo","display_name":"Demo","about":"A public bio","picture":"https://example.org/avatar","banner":"https://example.org/banner","nip05":"demo@example.org","lud16":"test.pay@example.org"}`
 
 func TestMetadataPolicy(t *testing.T) {
+	if !profileOK(note{Content: `{"display_name":"Demo","displayName":"Demo"}`}) ||
+		profileOK(note{Content: `{"display_name":"A","displayName":"B"}`}) ||
+		profileOK(note{Content: `{"displayName":"B"}`}) {
+		t.Fatal("inconsistent display name")
+	}
 	now := time.Unix(1000, 0)
 	for _, content := range []string{`{}`, `{"name":null}`, `{"name":123}`, `{"name":"a","name":"b"}`, `{"wallet":"x"}`, `{"picture":"javascript:bad"}`, `{"picture":"https://-bad.example.org/"}`, `{"nip05":"bad"}`, `{"lud16": "a@-bad.org"}`, `{"lud16": "x@host"}`, `{"lud16": "a..b@example.org"}`, `{"lud16": "x@example.org/pay"}`, `{"lud16": "x@example.org:443"}`, `{"lud16": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.org"}`, `{"lud16": "x@127.0.0.1"}`, `{"lud16": "a@@example.org"}`, `{"about":"\u202emasked"}`, `{"name":"` + strings.Repeat("x", 129) + `"}`} {
 		raw, _ := json.Marshal(note{Kind: 0, Content: content, Created: 1000, Tags: [][]string{}})
@@ -494,6 +499,9 @@ func TestPublicListsAndRepost(t *testing.T) {
 		}
 	}
 	check(3, [][]string{}, "", true)
+	check(3, [][]string{{"client", "Primal Web"}}, "", true)
+	check(10002, [][]string{{"client", "Primal Web"}}, "", false)
+	check(10002, [][]string{{"client", "Primal Web"}, {"client", "Amethyst"}}, "", false)
 	check(3, [][]string{{"p", pub, "", "Alias"}}, "{}", true)
 	check(3, [][]string{{"p", pub}, {"p", pub}}, "", false)
 	check(3, [][]string{{"p", pub, "https://example.org"}}, "", false)
@@ -523,9 +531,130 @@ func TestPublicListsAndRepost(t *testing.T) {
 		b, _ := json.Marshal(original)
 		refs := [][]string{{"e", original.ID, relay, pub}, {"p", pub}, {"k", "1"}}
 		check(6, refs, string(b), !protected)
+		check(6, [][]string{{"e", original.ID}, {"p", pub}, {"client", "Primal Web"}}, string(b), !protected)
+		check(6, [][]string{{"e", original.ID, "http://bad.test"}, {"p", pub}}, string(b), false)
 		check(6, refs, strings.Replace(string(b), "old note", "changed", 1), false)
 		check(6, refs, strings.Replace(string(b), original.Sig, strings.Repeat("0", 128), 1), false)
 		refs[1][1] = strings.Repeat("0", 64)
 		check(6, refs, string(b), false)
+	}
+}
+
+func TestLoginRetryDisclosure(t *testing.T) {
+	e := newEnv(t)
+	a := e.a1
+	key := createTestIdentity(t, a)
+	const decision = "solcrypt.nostr_decision"
+	proof := vault.RandomHex(16)
+	req := func(token string) map[string]any {
+		return map[string]any{"method": "get_public_key", "origin": site, "id": vault.RandomHex(16), "popup": true, "retry": token}
+	}
+	approve := func(token string) {
+		r := call(t, a, requester, req("")).obj(t)
+		ticket := r["Pending"].(map[string]any)["Token"].(string)
+		call(t, a, decision, map[string]any{"op": "approve", "token": ticket, "key": key, "password": pw, "retry": token})
+	}
+	refuse := func(args map[string]any) {
+		t.Helper()
+		if raw(a, requester, args, opts{}).code == 200 {
+			t.Fatal("unexpected retry")
+		}
+	}
+	approve("")
+	refuse(req(proof))
+	approve(proof)
+	wrong := req(proof)
+	wrong["origin"] = "https://other.example"
+	refuse(wrong)
+	refuse(req(vault.RandomHex(16)))
+	wrong = req(proof)
+	wrong["method"] = "sign_event"
+	wrong["event"] = `{"kind":1,"tags":[],"content":"test","created_at":1000}`
+	refuse(wrong)
+	wrong = req(proof)
+	wrong["popup"] = false
+	refuse(wrong)
+	if raw(a, requester, req(proof), opts{peer: true}).code == 200 {
+		t.Fatal("remote disclosure")
+	}
+	review, _ := json.Marshal(call(t, a, owner, map[string]string{"op": "review"}).obj(t))
+	if bytes.Contains(review, []byte(proof)) {
+		t.Fatal("receipt exposed")
+	}
+	for i := 0; i < 6; i++ {
+		input := req(proof)
+		out := call(t, a, requester, input).obj(t)
+		if out["public"] != key || out["id"] != input["id"] || len(out) != 2 {
+			t.Fatal("answer")
+		}
+		refuse(input)
+	}
+	refuse(req(proof))
+	approve(proof)
+	e.clk.advance(time.Minute)
+	refuse(req(proof))
+	approve(proof)
+	call(t, a, owner, map[string]string{"op": "forget", "client": site, "key": loginRetry, "password": pw})
+	refuse(req(proof))
+	approve(proof)
+	a.lock()
+	call(t, a, "solcrypt.unlock", map[string]string{"password": pw})
+	refuse(req(proof))
+	approve(proof)
+	call(t, a, owner, map[string]string{"op": "revoke", "client": site, "password": pw})
+	refuse(req(proof))
+}
+
+func TestReplyPosition(t *testing.T) {
+	k := strings.Repeat("a", 64)
+	raw := `{"kind":1,"created_at":1000,"content":"reply","tags":[["e","` + k + `","","reply","` + k + `"]]}`
+	for _, x := range []string{raw, strings.Replace(raw, `""`, "null", 1), strings.Replace(raw, `,"reply",`, `,"bad",`, 1), strings.Replace(raw, k, "bad", 1)} {
+		n, e := parseNote(x, time.Unix(1000, 0))
+		if (e == nil) != (x == raw) || e == nil && n.Tags[0][2] != "" {
+			t.Fatal("reply placeholder")
+		}
+	}
+}
+
+func TestManagedDecision(t *testing.T) {
+	e := newEnv(t)
+	a := e.a1
+	pub := createTestIdentity(t, a)
+	const action = "solcrypt.nostr_decision"
+	for _, race := range []string{"allow", "lock", "expiry", "revoke"} {
+		event, _ := json.Marshal(note{Kind: 1, Created: a.now().Unix(), Tags: [][]string{}, Content: "hello"})
+		args := map[string]any{"origin": site, "id": vault.RandomHex(16), "popup": true, "method": "sign_event", "event": string(event)}
+		ticket := call(t, a, requester, args).obj(t)["Pending"].(map[string]any)["Token"].(string)
+		in := map[string]any{"op": "approve", "key": pub, "token": ticket}
+		check := func(ok bool) {
+			t.Helper()
+			if (raw(a, action, in, opts{}).code == 200) != ok {
+				t.Fatal(race)
+			}
+		}
+		check(false)
+		in["proof"] = "unknown"
+		check(false)
+		a.cfg.ManagedApproval = func(message, proof string) bool {
+			return proof == ticket && message == "solcrypt.approve.v1|"+ticket+"|"+pub+"|once|"
+		}
+		in["proof"] = ticket
+		if raw(a, action, in, opts{peer: true}).code == 200 || raw(a, owner, in, opts{}).code == 200 {
+			t.Fatal("wrong channel")
+		}
+		in["remember"] = true
+		check(false)
+		delete(in, "remember")
+		switch race {
+		case "lock":
+			a.lock()
+			call(t, a, "solcrypt.unlock", map[string]string{"password": pw})
+		case "expiry":
+			e.clk.advance(requestTTL)
+		case "revoke":
+			call(t, a, owner, map[string]string{"op": "revoke", "client": site, "password": pw})
+		}
+		check(race == "allow")
+		check(false)
 	}
 }

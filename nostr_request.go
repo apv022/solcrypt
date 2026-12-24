@@ -84,13 +84,13 @@ func parseNote(raw string, now time.Time) (note, error) {
 		n.Kind != 3 && n.Kind != 10002 && n.Content == "" || len(n.Content) > 4096 || !visible(n.Content) || n.Pub != "" && keyName(n.Pub) == "" {
 		return note{}, denied
 	}
-	if n.Kind == 3 || n.Kind == 10002 {
+	if n.Kind == 3 || n.Kind == 10002 || n.Kind == 1 || n.Kind == 7 {
 		// Require explicit content and reject JSON nulls even in optional empty slots.
 		var exact struct {
 			Content *string
 			Tags    [][]*string
 		}
-		if json.Unmarshal([]byte(raw), &exact) != nil || exact.Content == nil || !publicListOK(n) {
+		if json.Unmarshal([]byte(raw), &exact) != nil || exact.Content == nil || (n.Kind == 3 || n.Kind == 10002) && !publicListOK(n) {
 			return note{}, denied
 		}
 		for _, t := range exact.Tags {
@@ -105,7 +105,14 @@ func parseNote(raw string, now time.Time) (note, error) {
 		if len(tag) == 0 || len(tag) > 8 || tag[0] == "" {
 			return note{}, denied
 		}
-		for _, s := range tag {
+		for i, s := range tag {
+			// NIP-10 positional relay hint. Keep the placeholder in the hash.
+			if i == 2 && s == "" && (n.Kind == 1 || n.Kind == 7) && keyName(tag[1]) != "" &&
+				(tag[0] == "p" && len(tag) == 3 || tag[0] == "e" && (len(tag) == 3 ||
+					(len(tag) == 4 || len(tag) == 5 && keyName(tag[4]) != "") &&
+						(tag[3] == "root" || tag[3] == "reply" || tag[3] == "mention"))) {
+				continue
+			}
 			if n.Kind != 3 && s == "" || len(s) > 512 || !visible(s) {
 				return note{}, denied
 			}
@@ -232,10 +239,14 @@ func validClient(client string) bool {
 	return e == nil && len(client) < 300 && u.Scheme == "https" && u.Hostname() != "" && client == "https://"+u.Host && u.User == nil && visible(client)
 }
 
+const loginRetry = "public key login retries"
+
+var retryToken = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
 func (a *App) nostrRequest(ctx context.Context, c sol.Call) (any, error) {
 	var in struct {
-		Origin, Method, ID, Event string
-		Popup                     bool
+		Origin, Method, ID, Event, Retry string
+		Popup                            bool
 	}
 	if !a.localHuman(c) || len(c.Args) > 32768 || c.Decode(&in) != nil || !strings.HasPrefix(in.Origin, "https://") || !validClient(in.Origin) || len(in.ID) != 32 {
 		return nil, denied
@@ -243,14 +254,17 @@ func (a *App) nostrRequest(ctx context.Context, c sol.Call) (any, error) {
 	if _, e := hex.DecodeString(in.ID); e != nil || strings.ToLower(in.ID) != in.ID || in.Method != "sign_event" && in.Method != "get_public_key" {
 		return nil, denied
 	}
-	return a.enqueue(ctx, in.Origin, in.Method, in.ID, in.Event, in.Popup)
+	if in.Retry != "" && (!in.Popup || in.Method != "get_public_key" || !retryToken.MatchString(in.Retry)) {
+		return nil, denied
+	}
+	return a.enqueue(ctx, in.Origin, in.Method, in.ID, in.Event, in.Popup, in.Retry)
 }
 
 func (a *App) queue(ctx context.Context, client, method, id, raw string) (any, error) {
-	return a.enqueue(ctx, client, method, id, raw, false)
+	return a.enqueue(ctx, client, method, id, raw, false, "")
 }
 
-func (a *App) enqueue(ctx context.Context, client, method, id, raw string, popup bool) (any, error) {
+func (a *App) enqueue(ctx context.Context, client, method, id, raw string, popup bool, retry string) (any, error) {
 	if err := a.fresh(ctx); err != nil {
 		return nil, denied
 	}
@@ -330,6 +344,27 @@ func (a *App) enqueue(ctx context.Context, client, method, id, raw string, popup
 		if len(keys) == 0 {
 			return nil, sol.Errorf("forbidden", "nostr_no_identity")
 		}
+		if retry != "" {
+			// A retry can only repeat the public disclosure. No private key read,
+			// signature, new grant, or extension of the deadline.
+			k := [2]string{client, loginRetry}
+			grant, ok := s.rules[k]
+			if !ok || grant.receipt != retry || grant.remaining < 1 || !a.now().Before(grant.Until) {
+				return nil, denied
+			}
+			for _, key := range keys {
+				if key.Hex == grant.Preferred {
+					grant.remaining--
+					if grant.remaining == 0 {
+						delete(s.rules, k)
+					} else {
+						s.rules[k] = grant
+					}
+					return map[string]string{"public": key.Hex, "id": id}, nil
+				}
+			}
+			return nil, denied
+		}
 		p.popup = true
 		p.ctx = context.Background()
 		s.pending = p
@@ -383,6 +418,12 @@ func (a *App) approve(ctx context.Context, st *vault.State, vk []byte, in ownerI
 	if p.pinned != "" && p.pinned != in.Key {
 		return nil, denied
 	}
+	if in.Proof != "" {
+		if !p.popup || a.vk == nil {
+			return nil, denied
+		}
+		vk = a.vk // held only under the vault mutex
+	}
 	k, err := readKey(st, vk, in.Key)
 	if err != nil {
 		return nil, denied
@@ -408,6 +449,16 @@ func (a *App) approve(ctx context.Context, st *vault.State, vk []byte, in ownerI
 	if p.popup {
 		if in.Remember {
 			a.signer.remember(p, in.Key, a.now())
+		}
+		if p.Method == "get_public_key" {
+			key := [2]string{p.Client, loginRetry}
+			delete(a.signer.rules, key)
+			if in.Retry != "" && len(a.signer.rules) < 128 {
+				if a.signer.rules == nil {
+					a.signer.rules = make(map[[2]string]signerRule)
+				}
+				a.signer.rules[key] = signerRule{Client: p.Client, Scope: loginRetry, Preferred: in.Key, Until: a.now().Add(time.Minute), receipt: in.Retry, remaining: 6}
+			}
 		}
 		a.signer.cancelPending()
 		return out, nil
@@ -441,11 +492,15 @@ var profileNIP05 = regexp.MustCompile(`^[a-z0-9._-]+@[a-zA-Z0-9-]+([.][a-zA-Z0-9
 // A metadata event replaces the complete public profile. Never fetch links,
 // grant a standing permission or allow a tag to override a reviewed field.
 func profileOK(n note) bool {
-	if !fields(n.Content, "name", "display_name", "about", "picture", "banner", "website", "nip05", "lud16", "pronouns") {
+	if !fields(n.Content, "name", "display_name", "displayName", "about", "picture", "banner", "website", "nip05", "lud16", "pronouns") {
 		return false
 	}
 	var m map[string]string
 	if json.Unmarshal([]byte(n.Content), &m) != nil || len(m) == 0 {
+		return false
+	}
+	// Primal submits both spellings. Do not let clients see different names.
+	if alias, present := m["displayName"]; present && alias != m["display_name"] {
 		return false
 	}
 	for k, v := range m {

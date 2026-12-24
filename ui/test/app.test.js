@@ -360,6 +360,7 @@ test('settings: browser setup only downloads checked bytes and never registers a
     assert.ok(guide.textContent.includes('No terminal or ZIP required'));
     assert.ok(guide.textContent.includes('Reload to activate'));
     assert.ok(!guide.querySelector('details details').open);
+    assert.ok(a.$('#extension-options').hidden);
     assert.ok(!a.$('#desktop-auto').checked);
     assert.ok(a.$('#desktop-auto').disabled);
     assert.ok(!guide.textContent.includes('browser-setup '));
@@ -462,5 +463,32 @@ test('New Nostr identity uses secure creation and preserves the five ordinary ty
     await lockFromApp(a);
     assert.ok(!a.$('sol-dialog[data-signer]'));
     assert.ok(!a.fake.calls.slice(start).some(x => ['get','update','trash','purge'].includes(x)));
+  } finally { a.close(); }
+});
+
+test('settings: reentering directly shows the live item count without changing views', async () => {
+  const a = await openApp();
+  try {
+    await unlock(a);
+    a.$('[data-view="settings"]').click();
+    const count = () => a.$('#tool .row-value')?.textContent;
+    assert.equal(count(), '4');
+    await lockFromApp(a);
+    a.fake.hold('list');
+    const form = a.$('#unlock');
+    form.elements.pw.value = PASSWORD;
+    form.requestSubmit();
+    await until(() => a.fake.pending('list') === 2 && a.$('#settings-items'), 'Settings before rows');
+    assert.equal(count(), '…');
+    assert.equal(a.$('#settings-trash').textContent, '…');
+    const browser = a.$('#ext-browser');
+    a.fake.release('list');
+    await until(() => a.$('#tiles [data-view="all"] .n')?.textContent === '4', 'sidebar showing four items');
+    assert.equal(count(), '4');
+    assert.equal(a.$('#settings-trash').textContent, '0');
+    a.fake.item('b2').trashed = 1234;
+    a.fake.removeRemote('c3');
+    await until(() => count() === '2' && a.$('#settings-trash').textContent === '1', 'live counts');
+    assert.ok(browser === a.$('#ext-browser'));
   } finally { a.close(); }
 });

@@ -360,3 +360,16 @@ with the installed signed app, retaining separate entry paths for vault and upda
 
 - Add foreground follow lists, nonempty public relay lists and authenticated text-note reposts. Bind remembered choices to a single identity for the verified caller and operation. Exercise Brave popup approvals, Android biometric review and offline Amethyst follow with disposable accounts. Keep direct messages, generic reposts and silent allows out of scope until a separate safe design is reviewed.
 - Put signed Linux extension setup and activation first. Keep automatic refresh opt-in, distinguish update registration failures, move developer downloads under advanced help and check button visibility and hit testing in a narrow installed Brave window.
+- Correct stale Settings counts after unlocking directly into Settings. A disposable browser test reproduced four ordinary items in All with zero in Settings. Refresh only the two count labels, preserve forms and show a placeholder pending the first load. No vault or sync change.
+- Separate local web Settings and extension-only controls. Provide the fixed developer-ID Options address, show which helper answers, and return to the Options verification screen after an explicit helper switch. Do not infer approval or make web pages able to switch helpers.
+- Compare delayed client login with a disposable isolated reference extension and production static resources only. Keep earlier release layout checks separate from new controls.
+- Exercise explicit short-lived login retries on a single document and independently check disposable Amethyst uploads on loopback.
+- Distinguish automatic signer failure from user denial. Exercise NIP-10 replies, installed browser retry limits and post-login loopback media preferences.
+- Test profile and client tags from Primal, reopened managed Brave, and a disposable local relay with verified avatar readback via an HTTPS fixture alias.
+- Support one explicit unlocked approval per ordinary request in Android and verified Linux managed extensions. Preserve biometric opt-in and password mode, verify per-ticket proof, lock/revoke/expiry and fresh user consent.
+- Verify local bundle integrity, separate destructive confirmation and test popup denial on target close.
+- Test Primal through the visible composer and repeat login with Approve once.
+- Exercise isolated Primal relay hints and cancellation and bound Quartz expiry across a clock tick.
+- Acknowledge Primal cache protocol negotiation before relay hint lookup.
+- Use function predicates for Primal response checks under strict content security policy.
+- Record installed client acceptance and keep the network comparison opt-in with offline lock-race coverage.

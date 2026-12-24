@@ -3,7 +3,10 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -233,5 +236,43 @@ func TestAutomaticRequiresCurrentReceipt(t *testing.T) {
 	}
 	if os.WriteFile(filepath.Join(root, "current", "background.js"), []byte("tampered"), 0600) != nil || refreshManaged(root, target, next) == nil {
 		t.Fatal("tamper")
+	}
+}
+
+func TestManagedApprovalRequiresOriginalBundle(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	root := filepath.Join(home, managed)
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	v, f := fixture(t)
+	if err := stage(root, v, f, ""); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "current")
+	r, _, err := inspect(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := "solcrypt.approve.v1|one|identity|once|"
+	mac := hmac.New(sha256.New, []byte(r.Token))
+	mac.Write([]byte(msg))
+	proof := hex.EncodeToString(mac.Sum(nil))
+	if !verifyManagedApproval(msg, proof) || verifyManagedApproval(msg+"changed", proof) || verifyManagedApproval(msg, r.Token) {
+		t.Fatal("managed proof binding")
+	}
+	// Even rewriting the local checksums must not make a changed script trusted.
+	data := []byte("changed")
+	if err := os.WriteFile(filepath.Join(dir, "background.js"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	r.Hashes["background.js"] = digest(data)
+	raw, _ := json.Marshal(r)
+	if err := os.WriteFile(filepath.Join(dir, marker), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if verifyManagedApproval(msg, proof) {
+		t.Fatal("accepted modified bundle")
 	}
 }

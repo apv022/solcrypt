@@ -35,6 +35,14 @@ async function test() {
   $('signer-capability').textContent = r.host.nostr_popup === true ?
     'The connected helper accepts Nostr approval requests. A matching identity and an unlocked local vault are still required.' :
     'This helper does not report Nostr support. Older helpers can connect for passwords and still refuse login. If requests fail, prepare the managed folder in local Settings and choose Connect signed helper below.';
+  if (!$('signed-helper').hidden) {
+    const connected = r.signedChannel && r.host.nostr_popup === true && r.host.version === chrome.runtime.getManifest().version;
+    $('channel').hidden = connected;
+    $('channel-status').textContent = connected ?
+      'Signed helper active · ' + r.host.version + '. The old registration was preserved. Reload your Nostr site and retry login.' :
+      r.signedChannel ? 'The signed helper is selected but its version or capabilities differ. Check installed app below.' :
+      'Using the original registration. If it refuses Nostr, connect the signed helper below. Options will close during reload. Reopen Options if it stays closed.';
+  }
   $('f-sol').textContent = r.host.sol || 'not found';
   if (r.error) {
     $('f-vault').textContent = r.error.message;
@@ -55,24 +63,50 @@ $('web').addEventListener('click', () => chrome.tabs.create({ url: 'http://solcr
 if (location.href === 'chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/options/options.html' &&
     window === top && navigator.platform.startsWith('Linux')) {
   $('updates').hidden = false;
+  $('signed-helper').hidden = false;
+  const every=$('every');
+  chrome.storage.local.get('passwordEveryTime').then(x=>{
+    every.checked=x.passwordEveryTime === true;
+    every.disabled=false;
+  });
+  every.onchange=async e=>{
+    if (!e.isTrusted || !document.hasFocus()) return;
+    every.disabled=true;
+    try { await chrome.storage.local.set({passwordEveryTime:every.checked}); }
+    catch { every.checked=!every.checked; }
+    every.disabled=false;
+  };
+  chrome.storage.local.get('signedChannel').then(x => { if (x.signedChannel === true) test(); });
   const version = chrome.runtime.getManifest().version;
   const status = $('update-status');
   const check = $('check-update');
   const apply = $('apply-update');
   $('channel').onclick = async e => {
     if (!e.isTrusted || !navigator.userActivation.isActive || !document.hasFocus()) return;
+    const button = $('channel'), feedback = $('channel-status');
+    if (button.disabled) return;
+    button.disabled = true;
+    feedback.textContent = 'Checking the managed folder…';
+    let failure = 'This copy is not running from the managed folder. In brave://extensions or chrome://extensions choose Load unpacked once and select ~/.solcrypt-extension/current. Keep the existing extension installed.';
     try {
       const receipt = await (await fetch(chrome.runtime.getURL('solcrypt-managed.json'), {cache:'no-store'})).json();
-      if (receipt.Version !== version || !/^[a-f0-9]{64}$/.test(receipt.Token)) throw Error();
+      if (!/^[a-f0-9]{64}$/.test(receipt.Token)) throw Error();
+      failure = 'Running and managed versions differ. Choose Check installed app below and reload the extension.';
+      if (receipt.Version !== version) throw Error();
+      failure = 'Managed folder not verified. On this computer use SolCrypt Settings → Browser extension → Install or update extension, then reload the extension.';
       const check = await chrome.runtime.sendNativeMessage('app.solcrypt.update',
         {request:['check',receipt.Token,version,'']});
       if (check?.version !== version || check.status !== 'current') throw Error();
+      failure = 'No matching parallel helper. Test connection above. If the original helper already supports Nostr, no switch is needed. Otherwise check registration in local SolCrypt Settings.';
       const ping = await chrome.runtime.sendNativeMessage('app.solcrypt.channel',{id:1, action:'ping'});
       if (!ping?.ok || ping.result?.host !== 'solcrypt-native' || ping.result.version !== version || ping.result.nostr_popup !== true) throw Error();
-      await chrome.storage.local.set({signedChannel:true});
+      failure = 'Could not finish switching. Reload the extension and test the connection.';
+      await chrome.storage.local.set({signedChannel:true, helperReturnAt:Date.now()});
+      feedback.textContent = 'Signed helper verified. Reloading the extension…';
       chrome.runtime.reload();
     } catch {
-      status.textContent = 'No matching side-by-side helper. Test connection first. If the host is old, prepare the managed folder in local SolCrypt Settings, then reload the extension.';
+      feedback.textContent = failure;
+      button.disabled = false;
     }
   };
   const activate=$('activate');

@@ -130,11 +130,19 @@ master password once Sol has synced the `keys` feed. To build for another platfo
 
 Look under **All** or **Identities** for Nostr identities. Select one to copy its public npub or hex key. For portable recovery use **Encrypted backup** and keep the separate passphrase safe. Ordinary item exports exclude signing keys. There is no raw nsec copy button.
 
-On Android 11 or newer, open **Identities → Nostr identity**, enter your master
+With the vault unlocked, review the requesting app or site, identity and
+exact operation, then choose **Approve once** or **Deny**. This default works
+on Android and the matching managed Linux extension. Other browser copies
+still need the master password. For a password on every request, use
+**Extension options → Nostr sign-in** or **Identities → Nostr identity →
+Require password for each approval** on Android. No login grants permission
+to post. Lock the vault when you leave your device.
+
+For optional fingerprint confirmation on Android 11 or newer, open **Identities → Nostr identity**, enter your master
 password and choose **Enable biometric approvals**. This opt-in applies to this vault
 on this phone. Keep SolCrypt unlocked. Check the requester, the public identity
 and every field before approving with a fresh strong biometric or your password.
-Amethyst can ask separately to erase public social proofs. Decline if you want to
+Amethyst can ask separately to erase public social proofs. This requires fresh authentication. Decline if you want to
 keep them. A Lightning address in a profile is public and unverified. No payment
 is made. Use the password after enrollment changes and enable biometrics again.
 
@@ -148,14 +156,26 @@ The Android signer and extension can pin one identity or deny
 one operation for ten minutes or until lock. Denials apply to all identities
 for that app or site and event kind. Reset choices under **Settings → Nostr**
 on Android or **Settings → Nostr → Review** on desktop. Each signature still
-requires your review and authentication. A pin restricts that operation to that identity. Login grants no extra permissions.
+requires your explicit review. A pin restricts that operation to that identity. Login never authorizes signing.
+
+If a browser login times out during review, choose **Share public key and
+allow login retries** in the approval window. That page may read the same
+public key up to six more times for one minute. Reloading the page or locking
+the vault ends access. Use the one-time option to decline repeats. Check the
+site itself for login success. SolCrypt can confirm only that it returned a key.
+
+For an Amethyst avatar or banner, choose a Blossom server and an image up to
+20 MiB, or paste an existing HTTPS image URL. Check the hash, size, server
+scope and expiry. SolCrypt refuses general HTTP authorization, including
+NIP-96 upload requests with no file digest.
 
 You can review replacement follow lists, public relay lists and reposts of
 signed text notes. Check the entire list before approving. Omitted entries
 will disappear, and an empty follow list unfollows everyone. Follow lists
 support up to 128 tags and empty or `{}` content. Relay lists require at least
 one secure WebSocket URL and support up to 32 tags. Relay metadata gives no
-relay permission. Reposts need a relay hint and the signed original.
+relay permission. Reposts require a verified signed original. The browser warns if a client
+such as Primal omits the NIP-18 relay hint. Android requires the hint.
 Older lists with relay maps, generic reposts, private messages, payments
 and background signing remain unsupported.
 

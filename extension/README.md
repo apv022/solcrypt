@@ -168,8 +168,10 @@ On Arch, use an isolated OS account, disposable Brave profile and test Sol vault
 
 Unlock the local SolCrypt vault, open the HTTPS site in a regular browser
 window and select browser extension login. Check the exact origin in the
-SolCrypt window, choose your public identity, enter your vault password
-there and press **Approve once**. Never enter it on the site. Closing the
+SolCrypt window, choose your public identity and press **Approve once**.
+On a matching managed Linux installation that is sufficient. To require the
+password too, select **Extension options → Nostr sign-in → Require the vault
+password**. Other copies require it each time. Never enter it on the site. Closing the
 window denies the request. Review a public key, profile (0), note (1), follow list (3),
 signed note repost (6), reaction (7), event comment (1111), public relay list
 (10002) or article (30023). Pinning an identity restricts the operation to
@@ -195,4 +197,16 @@ If the bridge is missing, check site access and reload after updating.
 The Nostr section shows the latest public-key and overall outcomes across tabs for ten
 minutes, including a locked vault, no matching identity, blocked site,
 loss of focus or expiry. If the answer was returned but the site timed
-out, start a new login. SolCrypt never reuses a previous approval.
+out, try login again on the same page. **Share public key and allow login
+retries** lets the same site in this document ask for the same key up to
+six more times within 60 seconds. No signature is reused. Reload or lock
+to stop retries. **Approve once** grants no repeats.
+
+For the Linux Brave or Chromium managed extension, paste the Options address
+from local Settings in a new tab, or right-click the SolCrypt toolbar icon
+and choose Options. **Open SolCrypt** goes back to the vault. Use **Test
+connection** here. If the original registration refuses Nostr, choose
+**Connect signed helper** under **Nostr sign-in**. The extension checks the
+managed receipt and matching host, reloads and attempts to return to Options.
+If the tab stays closed, reopen it. Check for **Signed helper active**, then
+reload the requesting site. The original registration remains intact.

@@ -30,6 +30,12 @@
   <section class="group card">
     <h2>Nostr sign-in</h2>
     <p id="signer-capability" role="status">Test connection to check whether the native helper supports approval windows.</p>
+    <div id="signed-helper" hidden>
+      <label><input type="checkbox" id="every" disabled> Require the vault password for every Nostr approval in this extension</label>
+      <p class="muted">With the verified managed extension, an unlocked vault normally needs just one approval per request. Standalone copies require the password.</p>
+      <p id="channel-status" role="status">If the old helper refuses Nostr, use this button after preparing the managed folder. Options will close briefly during reload. Reopen Options if it stays closed.</p>
+      <button class="btn primary" id="channel">Connect signed helper</button>
+    </div>
     <p id="last-request" role="status">No request in the past ten minutes.</p>
     <p class="muted">On the login page, open the SolCrypt toolbar icon → Nostr sign-in to check the provider. Browser approvals open in a separate window and do not appear in Settings → Review.</p>
   </section>
@@ -37,8 +43,6 @@
   <section class="group card" id="updates" hidden>
     <h2>Extension updates</h2>
     <p class="muted">For unpacked Brave and Chromium on Linux. Update your signed SolCrypt desktop app first. The update uses its bundled extension and keeps your browser storage.</p>
-    <button class="btn" id="channel">Connect signed helper</button>
-    <p class="muted">For a legacy Linux helper, first use the local signed app’s Settings → Browser extension → Install or update extension. This switches to the registered helper for the managed folder and reloads SolCrypt. The old registration stays intact.</p>
     <p id="update-status" role="status"></p>
     <div class="actions"><button class="btn" id="check-update">Check installed app</button><button class="btn primary" id="apply-update" disabled>Update extension</button></div>
     <button class="btn primary" id="activate" hidden>Reload to activate</button>
@@ -46,14 +50,16 @@
   </section>
 
   <section class="group card">
-    <h2>Install the native host</h2>
+    <h2>Connection help</h2>
+    <p>On Linux with Brave or Chromium, prepare the managed folder once in SolCrypt Settings → Browser extension. If Test connection reports an older helper, choose Connect signed helper here under Nostr sign-in. No terminal is needed.</p>
+    <details><summary>Standalone helper on other platforms</summary>
     <p class="muted">The extension cannot run programs on its own. <span class="mono">solcrypt-native</span> is the small program it talks to; it runs <span class="mono">sol do solcrypt.…</span> as you and passes the answer back. Install it once per computer:</p>
     <ol>
-      <li>On Linux with Brave or Chromium, open <b>Settings → Browser extension</b> in SolCrypt. Follow the single-browser instructions on this desktop, then skip to step 3.</li>
       <li>For other platforms, use the matching release helper on the browser computer. Register it with your installed browsers using<pre class="mono" id="cmd"></pre></li>
       <li>Restart the browser, then press <b>Test connection</b>.</li>
     </ol>
     <p class="muted">Sol must be running (<code>sol</code>) and the SolCrypt app installed in it. If your browser does not see Sol's data folder, start the install with <code>SOL_DIR=…</code> set: the host remembers it.</p>
+    </details>
   </section>
 
   <section class="group card">

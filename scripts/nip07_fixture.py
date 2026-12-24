@@ -1,4 +1,14 @@
 """Only for the disposable, locally intercepted HTTPS pages in the two-browser CI test."""
+def deny_popup(page):
+    # The real Deny handler closes its own target during Playwright mouse-up.
+    # Require closure and let the caller verify the rejection in the page.
+    from playwright.sync_api import Error
+    try:
+        page.click('#deny',no_wait_after=True)
+    except Error as err:
+        if not page.is_closed() or 'Target page, context or browser has been closed' not in str(err): raise
+    if not page.is_closed(): page.wait_for_event('close',timeout=3000)
+
 def prompts(browser,site,password,expected=None):
     site.bring_to_front()
     site.wait_for_function("!!window.nostr")
@@ -12,7 +22,8 @@ def prompts(browser,site,password,expected=None):
         popup.bring_to_front()
         return popup
     def approve(popup):
-        popup.fill('#password',password)
+        if expected: popup.fill('#password',password)
+        else: assert popup.is_hidden('#password')
         popup.click('#allow')
         return site.evaluate('window.resultKey')
     # Record how long the full login takes under automation. Human typing
@@ -35,7 +46,7 @@ def prompts(browser,site,password,expected=None):
     p=ask('nostr.getPublicKey()')
     assert p.locator('input[type=radio]:checked').input_value()==key
     assert not p.is_checked('#remember')
-    p.click('#deny',no_wait_after=True)
+    deny_popup(p)
     assert site.evaluate('window.resultKey') is None
     site.bring_to_front()
     site.wait_for_timeout(2800)
@@ -73,6 +84,8 @@ def public_actions(browser,site,password,note):
             (3,'follow list',[['p',key,'','Alias']],'{}'),
             (10002,'relay list',[['r',relay,'read']],''),
             (6,'Repost',[['e',note['id'],relay,key],['p',key],['k','1']],json.dumps(note))]:
+        tags.append(['client','Primal Web'])
+        if kind==6: tags[0]=tags[0][:2]
         site.bring_to_front()
         site.wait_for_timeout(2800)
         original=dict(kind=kind,tags=tags,content=content,pubkey=key,created_at=int(time.time()))
@@ -82,8 +95,9 @@ def public_actions(browser,site,password,note):
         p.locator('#allow:enabled').wait_for()
         assert title in p.inner_text('#operation') and p.inner_text('#origin')==site.evaluate('location.origin')
         assert ('Omitted entries' if kind!=6 else key) in p.inner_text('#warning')
+        if kind==6: assert 'Missing NIP-18' in p.inner_text('#warning')
         p.bring_to_front()
-        p.fill('#password',password)
+        assert p.is_hidden('#password')
         p.click('#allow')
         signed=site.evaluate('window.approved')
         assert signed and all(signed[k]==v for k,v in original.items()) and len(signed['sig'])==128

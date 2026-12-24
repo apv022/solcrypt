@@ -3,6 +3,8 @@ const messages = {
   received: 'Checking the request with the local vault.',
   opening: 'Opening a separate approval window.',
   review: 'Check the separate SolCrypt approval window.',
+  late: 'Public key returned after 3 seconds. The site may have stopped waiting. If needed, retry login with public-key retries enabled.',
+  retried: 'Public key returned to a login retry. Check the site for sign-in status.',
   returned: 'Answer returned to the tab. If login failed, the site may have timed out.',
   origin: 'The browser could not confirm a matching top-level HTTPS page. Retry after loading finishes.',
   focus: 'Use the active tab in a focused, regular browser window.',
@@ -21,7 +23,7 @@ const messages = {
   bridge: 'The extension could not start the request. Reload this tab.',
   window: 'The browser could not open the approval window. Check window restrictions.',
   navigation: 'The requesting page changed. Retry from a stable tab.',
-  decision: 'Approval failed. Check your master password, vault lock and window focus.',
+  decision: 'Approval failed. Check vault lock, focus and matching managed versions. If prompted, check your password.',
   cancelled: 'The approval was denied or closed.',
   expired: 'The approval expired. Start a fresh request.',
 };

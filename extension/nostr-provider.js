@@ -26,8 +26,11 @@
       window.postMessage({ solcryptRequest: id, method, event }, location.origin);
     });
   }
+  // Some clients race the call against a short timer. Concurrent reads
+  // await the same outstanding disclosure. Never cache a resolved key.
+  let pendingKey;
   window.nostr = ours = Object.freeze({
-    getPublicKey: () => request('get_public_key'),
+    getPublicKey: () => pendingKey ??= request('get_public_key').finally(() => { pendingKey = null; }),
     signEvent: async event => request('sign_event', JSON.stringify(event)),
   });
 })();

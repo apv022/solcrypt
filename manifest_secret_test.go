@@ -19,7 +19,7 @@ func TestManifestMarksSecrets(t *testing.T) {
 	secretArgs := map[string][]string{
 		"solcrypt.desktop_extension": {"ticket", "password"},
 		"solcrypt.nostr":             {"password", "passphrase", "backup", "key", "token", "client"},
-		"solcrypt.nostr_decision":    {"password", "token", "key"},
+		"solcrypt.nostr_decision":    {"password", "token", "key", "proof", "retry"},
 		"solcrypt.nostr_request":     {"origin", "event", "id"},
 		"solcrypt.setup":             {"password"},
 		"solcrypt.unlock":            {"password"},

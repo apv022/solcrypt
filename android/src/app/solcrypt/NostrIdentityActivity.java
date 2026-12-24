@@ -57,21 +57,21 @@ public final class NostrIdentityActivity extends BaseActivity {
         final long epoch = session.epoch();
         final boolean enabled = NostrBio.enabled(this, kid);
         String unavailable = NostrBio.unavailable(this);
-        if (unavailable != null) {
-            col.addView(Ui.text(this, "Password approval required. " + unavailable, 16, R.color.text), Ui.matchWrap(this, 14));
-            if (!enabled) return;
-        }
-        col.addView(Ui.label(this, enabled ? "Biometric approvals enabled" : "Biometric approvals off"), Ui.matchWrap(this, 20));
-        col.addView(Ui.text(this, "Use a strong biometric for each Nostr request in this vault. You must still review each request. This does not unlock your vault.", 16, R.color.text), Ui.matchWrap(this, 8));
+        final boolean strict = enabled || NostrBio.passwordOnly(this,kid);
+        col.addView(Ui.label(this, enabled ? "Biometric approvals enabled" : strict ? "Password for each approval" : "Approve once while unlocked"), Ui.matchWrap(this, 20));
+        col.addView(Ui.text(this, "This vault on this device. Every request still needs your review. A locked vault cannot approve.",16,R.color.text),Ui.matchWrap(this,8));
+        if (unavailable != null) col.addView(Ui.text(this,unavailable,16,R.color.text),Ui.matchWrap(this,8));
         EditText pw = Ui.input(this, "Vault master password", true);
         pw.setSaveEnabled(false);
         pw.setFilterTouchesWhenObscured(true);
-        if (!enabled) col.addView(pw, Ui.matchWrap(this, 12));
+        col.addView(pw, Ui.matchWrap(this, 12));
         Button toggle = Ui.button(this, enabled ? "Disable biometric approvals" : "Enable biometric approvals", !enabled);
+        Button mode = Ui.flat(this, strict ? "Use one-tap approvals while unlocked" : "Require password for each approval");
+        mode.setFilterTouchesWhenObscured(true);
         toggle.setFilterTouchesWhenObscured(true);
-        toggle.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+        View.OnClickListener change = new View.OnClickListener() { public void onClick(View v) {
             if (enrolling || !isResumedNow() || !hasWindowFocus()) return;
-            if (enabled) { NostrBio.disable(NostrIdentityActivity.this); refresh(); return; }
+            final boolean oneTap = v == mode && strict, enroll = v == toggle && !enabled;
             String password = pw.getText().toString();
             pw.setText("");
             enrolling = true;
@@ -86,16 +86,21 @@ public final class NostrIdentityActivity extends BaseActivity {
                             session != repo.session() || epoch != session.epoch() || repo.vault() == null) return;
                     try {
                         if (!verified || !kid.equals(session.keyring().id)) throw new SecurityException();
-                        NostrBio.enable(NostrIdentityActivity.this, kid);
-                        Toast.makeText(NostrIdentityActivity.this, "Biometric approvals enabled for this vault. Review and confirm each request.", Toast.LENGTH_LONG).show();
+                        if (oneTap) NostrBio.disable(NostrIdentityActivity.this);
+                        else if (enroll) NostrBio.enable(NostrIdentityActivity.this, kid);
+                        else NostrBio.setPasswordOnly(NostrIdentityActivity.this, kid);
+                        Toast.makeText(NostrIdentityActivity.this, oneTap ? "One-tap approvals enabled while unlocked." : enroll ? "Biometric approvals enabled for this vault." : "Password required for each approval.", Toast.LENGTH_LONG).show();
                     } catch (Exception e) {
-                        Toast.makeText(NostrIdentityActivity.this, "Could not enable biometric approvals. Check your master password and fingerprint settings.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(NostrIdentityActivity.this, "Could not change approval mode. Check your master password and fingerprint settings.", Toast.LENGTH_LONG).show();
                     }
                     refresh();
                 }});
             }});
-        }});
-        col.addView(toggle, Ui.matchWrap(this, 12));
+        }};
+        toggle.setOnClickListener(change);
+        mode.setOnClickListener(change);
+        if (enabled || unavailable == null) col.addView(toggle, Ui.matchWrap(this, 12));
+        col.addView(mode, Ui.matchWrap(this,12));
     }
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {

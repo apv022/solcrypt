@@ -6,8 +6,10 @@ import (
 )
 
 // Rules are local to one unlocked session. An explicit identity pin narrows
-// the choices on subsequent requests. There is no automatic positive decision.
+// the choices on subsequent requests. A separate receipt permits limited public key reads only.
 type signerRule struct {
+	receipt                  string
+	remaining                int
 	Client, Scope, Preferred string
 	Muted                    bool
 	Until                    time.Time
@@ -44,5 +46,5 @@ func (s *signerState) remember(p *request, key string, now time.Time) {
 			break
 		}
 	}
-	s.rules[k] = signerRule{p.Client, p.scope(), key, key == "", now.Add(10 * time.Minute)}
+	s.rules[k] = signerRule{Client: p.Client, Scope: p.scope(), Preferred: key, Muted: key == "", Until: now.Add(10 * time.Minute)}
 }
