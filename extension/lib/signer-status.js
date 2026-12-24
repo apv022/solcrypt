@@ -45,6 +45,13 @@ export async function provider(tab) {
     if (r?.provider === 'other') return 'Another provider controls window.nostr. Check other Nostr extensions and reload this site.';
     return 'SolCrypt provider missing. Reload and check this site’s extension permissions.';
   } catch {
-    return 'Bridge missing. Allow SolCrypt access to this site in Brave, then reload the page.';
+    // A tab left open across runtime.reload can keep a dead isolated world
+    // even with host access. Probe only the current HTTPS host, never its path.
+    const target = new URL(tab.url);
+    try {
+      const granted = await chrome.permissions.contains({origins:['https://' + target.hostname + '/*']});
+      if (!granted) return 'Bridge missing. Allow SolCrypt on this site in the browser, then reload the page.';
+    } catch { return 'Bridge missing. Check this site’s extension access and reopen it in a new tab.'; }
+    return 'Bridge missing despite reported site access. Open this site in a new tab after updating. Check browser restrictions if it persists.';
   }
 }

@@ -187,6 +187,36 @@ with sync_playwright() as pw:
     fixture.evaluate('delete window.nostr')
     assert probe()=='missing'
     print('PASS Brave provider detection, competing provider and absent provider',flush=True)
+    # Open the real toolbar action against the focused HTTPS tab. Inspect
+    # the UI in the extension target, never in the page's JS world.
+    fixture.reload()
+    fixture.bring_to_front()
+    fixture.wait_for_function('!!window.nostr')
+    session.send('Runtime.evaluate',dict(expression="chrome.action.openPopup()",awaitPromise=True,userGesture=True))
+    cdp=b.new_cdp_session(fixture)
+    def popup_text():
+        url=extension.replace('options/options','popup/popup')
+        for _ in range(20):
+            target=next((x for x in cdp.send('Target.getTargets')['targetInfos'] if x['url']==url and x['type']!='page'),None)
+            if target: break
+            fixture.wait_for_timeout(100)
+        assert target, 'No Brave toolbar popup target'
+        sid=cdp.send('Target.attachToTarget',dict(targetId=target['targetId']))['sessionId']
+        messages=[]
+        def message(m):
+            if m.get('sessionId')==sid: messages.append(json.loads(m['message']))
+        cdp.on('Target.receivedMessageFromTarget',message)
+        for i in range(15):
+            req=dict(id=i+1,method='Runtime.evaluate',params=dict(expression="document.querySelector('#provider')?.textContent",returnByValue=True))
+            cdp.send('Target.sendMessageToTarget',dict(sessionId=sid,message=json.dumps(req)))
+            fixture.wait_for_timeout(150)
+            for m in messages:
+                value=m.get('result',{}).get('result',{}).get('value','')
+                if value.startswith('https://signer.example.org'): return value
+        raise AssertionError('Toolbar did not identify the active HTTPS tab')
+    status=popup_text()
+    assert 'SolCrypt provides' in status, status
+    print('PASS real Brave action popup identified the active HTTPS provider',flush=True)
     toolbar.close()
     b.close()
 wm.terminate()

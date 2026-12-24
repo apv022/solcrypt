@@ -350,3 +350,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Verify physical GrapheneOS fingerprint enrollment and real relay publication separately. No public uploads, payment authority, background approvals or message decryption in this pass.
 - Check the installed Amethyst share composer with firewall active. Repeat static production Primal login with scoped controls in the disposable Brave runner.
 - Report strong biometric status and preserve enrollment on transient Keystore errors. Both production Primal paths passed again in job 159121917979. Leave production assets outside routine CI.
+- Diagnose missing bridge separately from missing host access. Verify the exact active origin in the real Brave toolbar popup.

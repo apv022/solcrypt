@@ -383,7 +383,10 @@ async function showMain() {
 async function start() {
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab) {
-    provider(tab).then(text => { $('provider').textContent = text; });
+    provider(tab).then(text => {
+      const origin = tab.url?.startsWith('https://') ? new URL(tab.url).origin + ' · ' : '';
+      $('provider').textContent = origin + text;
+    });
     lastRequest($('last-request'), tab.id).then(() => {
       if ($('last-request').textContent !== 'No recent request from this tab.') $('nostr').open = true;
     });
