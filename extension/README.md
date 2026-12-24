@@ -173,6 +173,21 @@ there and press **Approve once**. Never enter it on the site. Closing the
 window denies the request. Only a public key, a kind 0 profile or a kind 1
 note can be approved here. Each decision expires within a minute. Sites may
 give up sooner. Primal web source 17de99fb races login against three seconds
-and retries, with an eight-second timeout on its signer call. If no window
-appears, verify the native connection, check for competing providers and
-refresh the site after reloading the extension.
+and retries, with an eight-second timeout on its signer call.
+
+On Primal, a fresh visit may request a public key immediately. As a guest,
+choose **Get Started → Advanced login options → Browser Extension → Login Now**.
+Only approve a request you intended. Browser tickets belong to the separate
+extension window and never appear in the web app's Settings → Review list.
+
+If nothing opens, select **SolCrypt → Nostr sign-in** in the Brave toolbar
+on that tab. It checks the top-frame bridge and which provider the page sees.
+A page can spoof this indicator. Always verify the origin in the extension
+window. If another provider owns window.nostr, check other signer extensions.
+If the bridge is missing, check site access and reload after updating.
+
+**Extension options → Test connection** checks the native helper and vault.
+The Nostr section shows the latest public-key and overall outcomes across tabs for ten
+minutes, including a locked vault, no matching identity, blocked site,
+loss of focus or expiry. If the answer was returned but the site timed
+out, start a new login. SolCrypt never reuses a previous approval.

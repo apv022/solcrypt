@@ -341,3 +341,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Bind the popup to a live isolated bridge in the actual browser document. Preserve same-document history routing, reject replaced documents.
 - Test both automatic sign-in and the guest Get Started → Advanced login options path. A reload at the same address must cancel.
 - Exercise Brave loading-only history notifications and a delayed first-visit decision during the /home transition.
+- Verified both production Primal login paths with only HTTPS static assets in Brave job 159109232014. Keep external pages out of routine CI. Preserve the public-key result across immediate rate-limited signing attempts.

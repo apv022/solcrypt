@@ -277,8 +277,11 @@ chrome.alarms.onAlarm.addListener((a) => {
 const reviewURL = chrome.runtime.getURL('popup/approval.html');
 let review = null;
 // Session-only fixed codes. Never record origins, event text or identity data here.
-function signerStatus(tabId, code) {
-  chrome.storage.session.set({nostrLast:{tabId, code, at:Date.now()}}).catch(() => {});
+function signerStatus(tabId, code, method) {
+  const entry = {tabId, code, at:Date.now()};
+  const update = {nostrLast:entry};
+  if (method === 'get_public_key') update.nostrLogin = entry;
+  chrome.storage.session.set(update).catch(() => {});
 }
 
 function endReview(r, result = null, code = 'cancelled') {
@@ -286,7 +289,7 @@ function endReview(r, result = null, code = 'cancelled') {
   review = null;
   clearTimeout(r.timer);
   r.documentPort?.disconnect();
-  signerStatus(r.source, result ? 'returned' : code);
+  signerStatus(r.source, result ? 'returned' : code, r.method);
   if (!result && r.token) call('solcrypt.nostr_decision', { op:'deny', token:r.token }).catch(() => {});
   if (r.windowId !== undefined) chrome.windows.remove(r.windowId).catch(() => {});
   r.resolve({ result });
@@ -315,15 +318,15 @@ function bindDocument(r, documentId, id) {
 
 async function promptNostr(m, tab, origin, documentId) {
   if (review || !tab.active || tab.incognito) {
-    signerStatus(tab.id, review ? 'busy' : 'focus');
+    signerStatus(tab.id, review ? 'busy' : 'focus', m.method);
     return {result:null};
   }
   let resolve;
   const finished = new Promise(done => { resolve = done; });
-  const r = review = { source:tab.id, origin, resolve };
+  const r = review = { source:tab.id, origin, resolve, method:m.method };
   r.timer = setTimeout(() => endReview(r, null, 'expired'), 60000);
   let stage = 'bridge';
-  signerStatus(tab.id, 'received');
+  signerStatus(tab.id, 'received', m.method);
   try {
     await bindDocument(r, documentId, m.id);
     if (review !== r) return finished;
@@ -354,7 +357,7 @@ async function promptNostr(m, tab, origin, documentId) {
     const source = await chrome.tabs.get(r.source);
     if (!source.active || new URL(source.url).origin !== origin || review !== r) throw Error();
     stage = 'window';
-    signerStatus(tab.id, 'opening');
+    signerStatus(tab.id, 'opening', m.method);
     const w = await chrome.windows.create({ type:'popup', focused:true, width:500, height:730, url:'about:blank' });
     if (review !== r) { await chrome.windows.remove(w.id); return finished; }
     r.windowId = w.id;
@@ -394,7 +397,7 @@ chrome.runtime.onConnect.addListener(port => {
   if (!r || r.port || s.id !== chrome.runtime.id || s.url !== reviewURL || s.frameId !== 0 ||
       !s.tab || s.tab.id !== r.tabId || s.tab.windowId !== r.windowId) { port.disconnect(); return; }
   r.port = port;
-  signerStatus(r.source,'review');
+  signerStatus(r.source, 'review', r.method);
   port.onDisconnect.addListener(() => endReview(r));
   port.postMessage(r.data);
   port.onMessage.addListener(async ({ key, password }) => {
@@ -415,8 +418,10 @@ async function onContent(m, sender) {
   if (m.type === 'cs.nostr') {
     const origin = new URL(sender.url).origin;
     if (sender.frameId !== 0 || !sender.tab?.url || !origin.startsWith('https://') ||
-        new URL(sender.tab.url).origin !== origin || (sender.origin !== undefined && sender.origin !== origin))
+        new URL(sender.tab.url).origin !== origin || (sender.origin !== undefined && sender.origin !== origin)) {
+      if (sender.frameId === 0 && sender.tab) signerStatus(sender.tab.id, 'origin', m.method);
       throw new SolCryptError('forbidden', 'Top-level HTTPS required');
+    }
     return promptNostr(m, sender.tab, origin, sender.documentId);
   }
   switch (m.type) {

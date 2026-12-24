@@ -458,7 +458,12 @@ by unpadded base64url SHA-256 of the full client identifier. Blocks have no auto
 or unblocking action in this build. Revoke again on an independently restored vault.
 
 - NIP-07 uses window.nostr.getPublicKey and signEvent. The installed extension opens a focused
-  review window. Legacy clients use Settings → Nostr → Review. A pending request expires in 60 seconds. An OS administrator can
+  review window. A top-frame port bound to the browser document ID and outstanding
+  request allows same-document history changes. Page hide, port loss, replacement
+  or origin change cancels review. Without a document ID, navigation remains
+  fail-closed. Provider detection is advisory only. The latest public-key and overall diagnostics each store
+  a fixed outcome, tab ID and timestamp in extension session storage.
+  Legacy clients use Settings → Nostr → Review. A pending request expires in 60 seconds. An OS administrator can
   invoke the native request action directly with arbitrary claimed metadata. Browser origin
   attribution relies on a trustworthy local host, browser and extension. No signer API
   can establish the human intent of scripts on an XSS-compromised origin.

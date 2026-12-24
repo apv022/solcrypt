@@ -3,7 +3,7 @@
 // would otherwise only show up once the extension is loaded in a browser.
 import { test, assert } from './testing.js';
 
-for (const path of ['../background.js', '../content.js', '../popup/popup.js', '../options/options.js']) {
+for (const path of ['../background.js', '../nostr-bridge.js', '../nostr-provider.js', '../content.js', '../popup/popup.js', '../options/options.js']) {
   test(`parse: ${path.slice(3)} compiles`, async () => {
     const res = await fetch(path);
     assert.ok(res.ok, `fetch ${path}`);
@@ -25,4 +25,12 @@ test('Nostr diagnostics stay in trusted UI and use fixed messages', async () => 
   await chrome.storage.session.set({nostrLast:{tabId:4,at:Date.now(),code:'<fixture>'}});
   await lastRequest(node, 4);
   assert.ok(!node.textContent.includes('fixture'));
+  node.textContent = '';
+  await chrome.storage.session.set({nostrLast:{tabId:4,at:Date.now()-601000,code:'origin'}});
+  await lastRequest(node, 4);
+  assert.equal(node.textContent, '');
+  await chrome.storage.session.set({nostrLogin:{tabId:4,at:Date.now(),code:'returned'},
+    nostrLast:{tabId:4,at:Date.now(),code:'cooldown'}});
+  await lastRequest(node, 4);
+  assert.ok(node.textContent.includes('Answer returned') && node.textContent.includes('Too many'));
 });

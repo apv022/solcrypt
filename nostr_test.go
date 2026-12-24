@@ -365,6 +365,9 @@ func TestExtensionPrompt(t *testing.T) {
 		}
 		switch op {
 		case "deny":
+			if expectErr(t, raw(a, requester, in, opts{}), 403, "forbidden") != "nostr_busy" {
+				t.Fatal("pending approval diagnostic")
+			}
 			call(t, a, decision, map[string]string{"op": "deny", "token": token})
 		case "wrong":
 			args["password"] = "bad"
@@ -384,6 +387,10 @@ func TestExtensionPrompt(t *testing.T) {
 			}
 		case "revoke":
 			call(t, a, owner, map[string]string{"op": "revoke", "password": pw, "client": site})
+			in["id"] = vault.RandomHex(16)
+			if expectErr(t, raw(a, requester, in, opts{}), 403, "forbidden") != "nostr_blocked" {
+				t.Fatal("revoked client diagnostic")
+			}
 		}
 		if raw(a, decision, args, opts{}).code == 200 || raw(a, requester, in, opts{}).code == 200 {
 			t.Fatal("stale prompt")

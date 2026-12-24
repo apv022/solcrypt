@@ -4,6 +4,7 @@ const messages = {
   opening: 'Opening a separate approval window.',
   review: 'Check the separate SolCrypt approval window.',
   returned: 'Answer returned to the tab. If login failed, the site may have timed out.',
+  origin: 'The browser could not confirm a matching top-level HTTPS page. Retry after loading finishes.',
   focus: 'Use the active tab in a focused, regular browser window.',
   cooldown: 'Too many requests. Wait a minute and retry.',
   busy: 'Finish the other pending approval first.',
@@ -22,10 +23,17 @@ const messages = {
 };
 
 export async function lastRequest(element, tabId) {
-  const { nostrLast: last } = await chrome.storage.session.get('nostrLast');
-  if (!last || (tabId !== undefined && last.tabId !== tabId) ||
-      Date.now() - last.at > 600000 || !Object.hasOwn(messages, last.code)) return;
-  element.textContent = new Date(last.at).toLocaleTimeString() + ' · ' + messages[last.code];
+  const { nostrLast, nostrLogin } = await chrome.storage.session.get(['nostrLast','nostrLogin']);
+  const lines = [];
+  function show(last, label) {
+    if (!last || (tabId !== undefined && last.tabId !== tabId) ||
+        Date.now() - last.at > 600000 || !Object.hasOwn(messages, last.code)) return;
+    lines.push(label + ' · ' + new Date(last.at).toLocaleTimeString() + ' · ' + messages[last.code]);
+  }
+  show(nostrLogin, 'Public key');
+  if (nostrLast?.at !== nostrLogin?.at || nostrLast?.code !== nostrLogin?.code ||
+      nostrLast?.tabId !== nostrLogin?.tabId) show(nostrLast, 'Latest request');
+  if (lines.length) element.textContent = lines.join(' ');
 }
 
 export async function provider(tab) {

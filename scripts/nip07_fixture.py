@@ -19,7 +19,7 @@ def prompts(browser,site,password,expected=None):
     # varies and Primal may retry even while the signer window is still open.
     import time
     start=time.monotonic()
-    p=ask('(()=>{const key=nostr.getPublicKey();setTimeout(()=>history.replaceState({}, "", "/home"),20);return key})()')
+    p=ask('(()=>{const key=nostr.getPublicKey();setTimeout(()=>{history.replaceState({}, "", "/home");history.replaceState({}, "", "/home")},20);return key})()')
     key=p.locator('input[type=radio]').first.input_value()
     if expected:
         assert p.locator('input[type=radio]').evaluate_all('(xs,k)=>xs.some(x=>x.value===k)',expected)
