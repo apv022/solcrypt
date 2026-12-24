@@ -370,3 +370,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Verify local bundle integrity, separate destructive confirmation and test popup denial on target close.
 - Test Primal through the visible composer and repeat login with Approve once.
 - Exercise isolated Primal relay hints and cancellation and bound Quartz expiry across a clock tick.
+- Acknowledge Primal cache protocol negotiation before relay hint lookup.

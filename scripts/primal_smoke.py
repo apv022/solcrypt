@@ -12,9 +12,9 @@ def primal(b,password):
             try: req=json.loads(raw)
             except (ValueError,TypeError): return
             if (isinstance(req,list) and len(req)==3 and req[0]=='REQ' and isinstance(req[2],dict)
-                and req[2].get('cache',[None])[:1]==['get_user_relays_2']):
+                and req[2].get('cache',[None])[:1] in (['set_primal_protocol'],['get_user_relays_2'])):
                 ws.send(json.dumps(['EOSE',req[1]]))
-                print('PASS isolated relay hint lookup',flush=True)
+                print('PASS isolated cache response',req[2]['cache'][0],flush=True)
         ws.on_message(message)
     b.route_web_socket('**/*',cache)
     def assets(route):
