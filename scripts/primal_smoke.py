@@ -1,7 +1,7 @@
-"""Temporary PR-only production client check. Use an isolated Brave profile, static resources only."""
+"""Opt-in PR-only production client check. Use an isolated Brave profile, static resources only."""
 import re, time, signal
 
-def primal(b,password):
+def primal(b):
     signal.alarm(100)
     print('Starting Primal static UI',flush=True)
     # Primal awaits relay hints before it calls the signer. Supply an
@@ -31,20 +31,12 @@ def primal(b,password):
         chrome.storage.onChanged.addListener(c=>{if(c.nostrLast)console.log("Status:"+c.nostrLast.newValue.code)});
         chrome.tabs.onUpdated.addListener((id,c,t)=>{if(t.url?.startsWith("https://primal.net/"))console.log("Status:"+JSON.stringify([c.status,!!c.url,!!t.pendingUrl,t.active]))});
     }''')
-    for guest in [True]:
-        if not guest:
-            b.clear_cookies()
-            # Start from the normal fresh installation state.
-            previous.evaluate('localStorage.clear()')
-            previous.close()
-        previous=login(b,password,guest)
-        previous.wait_for_timeout(3000)
+    login(b)
     signal.alarm(0)
 
-def login(b,password,guest):
+def login(b):
     site=b.new_page()
-    if guest: site.add_init_script("if(!localStorage.loginType)localStorage.setItem('loginType','guest')")
-    print('Starting', 'manual' if guest else 'first-visit',flush=True)
+    site.add_init_script("if(!localStorage.loginType)localStorage.setItem('loginType','guest')")
     site.bring_to_front()
     site.on('pageerror',lambda err: print('Client load error', type(err).__name__,flush=True))
     site.on('framenavigated',lambda f:print('Site route',f.url.split('?')[0][:49],flush=True) if f==site.main_frame else None)
@@ -56,15 +48,13 @@ def login(b,password,guest):
             if(Number.isInteger(kind)) console.log('fixture:kind '+kind);
         }
     });""")
-    if guest:
-        site.goto('https://primal.net/',wait_until='domcontentloaded')
-        site.get_by_text('Get Started',exact=True).first.click()
-        site.get_by_text('Advanced login options',exact=True).first.click()
-        site.get_by_text('Browser Extension',exact=True).first.click()
+    site.goto('https://primal.net/',wait_until='domcontentloaded')
+    site.get_by_text('Get Started',exact=True).first.click()
+    site.get_by_text('Advanced login options',exact=True).first.click()
+    site.get_by_text('Browser Extension',exact=True).first.click()
     start=time.monotonic()
     with b.expect_page(timeout=25000) as handle:
-        if guest: site.get_by_text('Login Now',exact=True).first.click()
-        else: site.goto('https://primal.net/',wait_until='domcontentloaded')
+        site.get_by_text('Login Now',exact=True).first.click()
         print('Provider',site.evaluate('typeof window.nostr?.getPublicKey'),flush=True)
     page=handle.value
     page.wait_for_url('chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/popup/approval.html')
@@ -142,4 +132,3 @@ def login(b,password,guest):
     deny_popup(cancel)
     site.wait_for_function("()=>window.refused && localStorage.loginType==='guest' && !localStorage.pubkey",timeout=8000)
     print('PASS Primal refused on explicit denial, guest restored',flush=True)
-    return site

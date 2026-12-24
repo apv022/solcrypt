@@ -775,3 +775,22 @@ request generation, deadline and unlocked vault at completion. The existing
 biometric preference takes precedence. Invalidation switches to password
 mode. Reauthentication is needed to change the mode, create or back up an
 identity or block an app. No saved master password or new vault field.
+
+### 0.3.15 acceptance record
+
+PR #12 run 51515958908, job 159208217506 used the live Primal static client
+in installed Brave. A digest-pinned 0.3.13 upgrade, old registration and
+side-by-side signed helper were exercised before reopening the adopted
+profile. Login after 11.5 seconds, a matching visible nprofile on reload,
+one-click confirmation, composer signature and explicit denial passed.
+The in-process socket acknowledged protocol setup and returned an empty
+relay-hint result. No relay or public API connection. Kind 30078 requests
+remained refused. Set SOLCRYPT_PRIMAL_SMOKE=1 in the isolated browser CI
+environment to repeat. The ordinary offline run tests lock during review.
+
+The unmodified Amethyst v1.22.2 APK used test-only upload and relay
+preferences on a disposable AVD. The profile editor replaces the loopback
+HTTP URL with an HTTPS alias of the same uploaded hash. The separate
+reader uses a temporary trust root for that alias only and verifies the
+signed profile and bytes. No device trust settings changed. No physical
+GrapheneOS, live server or full encrypted message interoperability claim.

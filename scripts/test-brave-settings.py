@@ -363,7 +363,24 @@ with sync_playwright() as pw:
     b.close()
     b=launch(adopted)
     verify(b,'0.3.15',signed=True)
-    from primal_smoke import primal
-    primal(b,password)
+    # External client changes independently of this repository. Keep the
+    # installed Brave regression offline by default after the acceptance run.
+    if os.environ.get('SOLCRYPT_PRIMAL_SMOKE')=='1':
+        from primal_smoke import primal
+        primal(b)
+    else:
+        site=b.new_page()
+        site.route('https://signer.example.org/**',lambda r:r.fulfill(content_type='text/html',body='<title>Reopen</title>'))
+        site.goto('https://signer.example.org/login')
+        with b.expect_page() as opened:
+            site.evaluate('window.result=nostr.getPublicKey().catch(()=>null);undefined')
+        held=opened.value
+        held.locator('#allow:enabled').wait_for()
+        assert held.is_hidden('#password')
+        held.locator('input[type=radio][value="'+key+'"]').check()
+        subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.lock','--json'],check=True,stdout=subprocess.DEVNULL)
+        if not held.is_closed(): held.click('#allow')
+        assert site.evaluate('window.result') is None
+        print('PASS reopened managed Brave, lock during pending review released no identity',flush=True)
     b.close()
 wm.terminate()
