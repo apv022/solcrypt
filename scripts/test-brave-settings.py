@@ -33,6 +33,13 @@ def setup(browser, version, deny=False, legacy=False):
     ui.locator('[data-view="settings"]').first.click()
     button = ui.locator('[data-s=desktop]')
     assert button.is_enabled()
+    if legacy and not ui.locator('#desktop-auto').count():
+        print('Older Settings still visible after upgrade. Trying a hard reload.',flush=True)
+        ui.bring_to_front()
+        with ui.expect_navigation():
+            browser.new_cdp_session(ui).send('Page.reload',dict(ignoreCache=True))
+        if not ui.locator('[data-s=desktop]').count():
+            ui.locator('[data-view="settings"]').first.click()
     if version!='0.3.12': ui.check('#desktop-auto')
     button.evaluate('b=>b.click()')
     assert not ui.locator('.dlg-form').count()
