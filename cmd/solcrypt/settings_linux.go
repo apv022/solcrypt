@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/apv022/solcrypt"
+	"github.com/apv022/solcrypt/internal/nativehost"
 	"golang.org/x/sys/unix"
 )
 
@@ -52,7 +53,7 @@ func prepareDesktop(ctx context.Context, browser string, active func() bool) (st
 	base := filepath.Dir(filepath.Dir(dir))
 	helper := filepath.Join(dir, "solcrypt-native")
 	daemon, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", os.Getppid()))
-	if err != nil || filepath.Base(daemon) != "sol" || !installedFile(daemon, true) || !installedFile(helper, false) ||
+	if err != nil || filepath.Base(daemon) != "sol" || !installedFile(daemon, true) ||
 		!secureDir(dir) || !secureDir(filepath.Dir(dir)) || !secureDir(base) {
 		return "", refused
 	}
@@ -130,7 +131,17 @@ func prepareDesktop(ctx context.Context, browser string, active func() bool) (st
 		}
 	}
 	// Reuse the host's local status check and no-clobber registration.
-	cmd := exec.CommandContext(ctx, helper, "register", browser)
+	var cmd *exec.Cmd
+	if _, err := os.Lstat(helper); errors.Is(err, os.ErrNotExist) {
+		// The signed app-only channel includes the app executable and no
+		// sibling helper. Register a second name for its built-in host.
+		cmd = exec.CommandContext(ctx, exe, "browser-register-channel", browser)
+	} else {
+		if !installedFile(helper, false) {
+			return "", refused
+		}
+		cmd = exec.CommandContext(ctx, helper, "register", browser)
+	}
 	cmd.Env = []string{"HOME=" + home, "SOL_BIN=" + daemon, "SOL_DIR=" + base}
 	if !active() || cmd.Run() != nil || !active() || registerUpdate(home, browser, exe) != nil || !active() || ctx.Err() != nil {
 		return "", refused
@@ -139,4 +150,52 @@ func prepareDesktop(ctx context.Context, browser string, active func() bool) (st
 		return "", refused
 	}
 	return path, nil
+}
+
+// An owner-private alias selects native messaging by argv[0], keeping its
+// protocol completely separate from the update-only host. Never copy code or
+// replace an existing path. The alias follows signed app upgrades.
+func channelAlias(home, exe string, create bool) (string, error) {
+	dir := filepath.Join(home, ".config", "solcrypt")
+	if !secureDir(home) || !secureDir(filepath.Dir(dir)) || !strings.HasSuffix(exe, "/apps/solcrypt/solcrypt") || !installedFile(exe, false) || !secureDir(filepath.Dir(exe)) {
+		return "", refused
+	}
+	if create {
+		if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+			return "", refused
+		}
+	}
+	if !secureDir(dir) {
+		return "", refused
+	}
+	alias := filepath.Join(dir, "solcrypt-native")
+	if create {
+		if err := os.Symlink(exe, alias); err != nil && !errors.Is(err, os.ErrExist) {
+			return "", refused
+		}
+	}
+	target, err := os.Readlink(alias)
+	if err != nil || target != exe {
+		return "", refused
+	}
+	return alias, nil
+}
+
+func channelHost(home, exe string, args []string) error {
+	setup := len(args) == 2 && args[0] == "browser-register-channel" && (args[1] == "brave" || args[1] == "chromium")
+	alias, err := channelAlias(home, exe, setup)
+	if err != nil {
+		return refused
+	}
+	if setup {
+		return nativehost.RegisterChannel(args[1], alias)
+	}
+	if len(args) != 1 || args[0] != origin || os.Args[0] != alias {
+		return refused
+	}
+	v, _, _, err := solcrypt.DesktopExtension()
+	if err != nil {
+		return refused
+	}
+	return nativehost.ServeChannel(v)
 }

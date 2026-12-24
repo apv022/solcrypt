@@ -65,6 +65,9 @@ func runDesktop(args []string) error {
 	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0022 != 0 || st.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
 		return refused
 	}
+	if filepath.Base(os.Args[0]) == "solcrypt-native" || len(args) > 0 && args[0] == "browser-register-channel" {
+		return channelHost(home, exe, args)
+	}
 	v, h, b, err := solcrypt.DesktopExtension()
 	if err != nil {
 		return refused

@@ -569,3 +569,10 @@ signer index. Android reads the same encrypted settings through Vault.nostrKeys.
 These rows have no item ID, edit, trash, history, autofill or generic export route.
 The dedicated detail uses the existing passphrase-protected backup flow. Lock
 clears list state and closes the detail. No raw private key or nsec copy action.
+
+The signed Linux app-only channel does not install a sibling helper. In this layout
+Settings registers a fixed owner-private alias under ~/.config/solcrypt to the
+installed executable after consent. Only this exact invocation and fixed extension
+origin dispatch the existing allowlisted native host. The direct app path continues
+to serve the distinct update protocol. Reject changed links. No code is downloaded,
+compiled or copied into the vault, and the alias tracks installed app upgrades.

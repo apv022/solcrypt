@@ -50,11 +50,20 @@ id_of() { sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p' <<<"$out" | head -1; }
 echo "== build"
 (cd "$ROOT" && make -s package >/dev/null && go build -o "$T/solcrypt-native" ./cmd/solcrypt-native)
 
+# Match the signed channel archive, which never includes the standalone helper.
+channel_app() {
+    mkdir "$2"
+    cp "$1"/{app.json,solcrypt,icon.svg} "$2/"
+    test ! -e "$2/solcrypt-native"
+}
+channel_app "$ROOT/build/solcrypt-app" "$T/channel"
+
 if [[ -n "${UPDATE_CHROME:-}" ]]; then
     mkdir "$T/next"
     (cd "$ROOT" && git archive HEAD | tar -xC "$T/next")
     (cd "$T/next" && sed -i 's/"version": "0.3.0"/"version": "0.3.1"/' app.json extension/manifest.json &&
         make -s package >/dev/null && cp build/solcrypt-app/solcrypt "$T/next-app")
+    channel_app "$T/next/build/solcrypt-app" "$T/channel-next"
 fi
 
 echo "== two devices of one person (A on :$PA, B on :$PB)"
@@ -71,7 +80,7 @@ ok "B joined A"
 
 for d in A B; do
 	use $d
-	want 0 sol app install "$ROOT/build/solcrypt-app"
+	want 0 sol app install "$T/channel"
 	waitfor 20 sh -c "'$SOL_BIN' apps | grep -q '^solcrypt .*true'" || die "solcrypt not running on $d"
 done
 ok "solcrypt installed and running on both"
@@ -229,7 +238,7 @@ ok "B unlocked with A's password; B's edit reached A"
 
 if [[ -n "${UPDATE_BRAVE:-}" ]]; then
     use B
-    SOL_BIN="$SOL_BIN" "$UPDATE_PYTHON" "$ROOT/scripts/test-brave-settings.py" "$PB" "$T/next/build/solcrypt-app"
+    SOL_BIN="$SOL_BIN" "$UPDATE_PYTHON" "$ROOT/scripts/test-brave-settings.py" "$PB" "$T/channel-next"
 fi
 
 echo "PASS ($pass checks)"

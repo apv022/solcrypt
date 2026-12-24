@@ -53,7 +53,11 @@ def setup(browser, version, deny=False):
     else:
         assert ui.inner_text('#desktop-path')==str(managed)
         assert json.loads((managed/'manifest.json').read_text())['version']==version
-        assert (profile/'NativeMessagingHosts/app.solcrypt.native.json').exists()
+        manifest=json.loads((profile/'NativeMessagingHosts/app.solcrypt.native.json').read_text())
+        alias=home/'.config/solcrypt/solcrypt-native'
+        assert manifest['path']==str(alias)
+        assert alias.is_symlink() and alias.resolve()==Path(os.environ['SOL_DIR'])/'apps/solcrypt/solcrypt'
+        assert not (alias.resolve().parent/'solcrypt-native').exists()
     ui.close()
 
 def load(manager, folder):

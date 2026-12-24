@@ -172,3 +172,27 @@ func TestRegistrationAndLinks(t *testing.T) {
 		t.Fatal("agent")
 	}
 }
+
+func TestChannelAlias(t *testing.T) {
+	home := t.TempDir()
+	exe := filepath.Join(home, "apps/solcrypt/solcrypt")
+	if os.MkdirAll(filepath.Dir(exe), 0700) != nil || os.WriteFile(exe, []byte("fixture"), 0700) != nil || os.Mkdir(filepath.Join(home, ".config"), 0700) != nil {
+		t.Fatal("fixture")
+	}
+	if _, err := channelAlias(home, exe, false); err == nil {
+		t.Fatal("unregistered")
+	}
+	alias, err := channelAlias(home, exe, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := channelAlias(home, exe, false); err != nil || got != alias {
+		t.Fatal("alias")
+	}
+	if os.Remove(alias) != nil || os.Symlink("/wrong", alias) != nil {
+		t.Fatal("fixture")
+	}
+	if _, err := channelAlias(home, exe, true); err == nil {
+		t.Fatal("replaced an unrelated link")
+	}
+}

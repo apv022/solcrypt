@@ -315,3 +315,10 @@ Existing backup pickers remain user-directed. No stored passphrase or folder acc
   pre-existing and synced identities. Keep npub and hex copy plus per-key encrypted
   backup. Never treat signer records as ordinary items or offer raw nsec export.
   Cover unlock, search, lock, desktop backup and Android picker in disposable tests.
+
+### App-only Linux channel and Android approval follow-up
+
+The signed 0.3.10 channel contains the app, manifest and icon only. The standalone
+native host in the full archive is outside the app folder. Test this exact layout
+on both disposable daemons. Share the existing allowlisted host implementation
+with the installed signed app, retaining separate entry paths for vault and updater.

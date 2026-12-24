@@ -1,4 +1,4 @@
-package main
+package nativehost
 
 import (
 	"bytes"
@@ -17,6 +17,14 @@ import (
 // register is a desktop command only. Never expose it through Sol or host
 // messaging: a vault page may be served by a different computer.
 func register(args []string, out io.Writer) error {
+	bin, err := hostBinary(installOptions{})
+	if err != nil {
+		return err
+	}
+	return registerAt(args, out, bin)
+}
+
+func registerAt(args []string, out io.Writer, bin string) error {
 	if runtime.GOOS != "linux" || len(args) != 1 {
 		return errors.New("usage on Linux: solcrypt-native register brave|chromium|chrome")
 	}
@@ -46,10 +54,6 @@ func register(args []string, out io.Writer) error {
 	}
 	if info, err := os.Stat(chosen.Probe); err != nil || !info.IsDir() {
 		return errors.New("browser profile missing: open the browser on this Linux desktop first")
-	}
-	bin, err := hostBinary(installOptions{})
-	if err != nil {
-		return err
 	}
 	path := filepath.Join(chosen.Dir, hostName+".json")
 	data := manifestJSON(false, bin, []string{devChromeID}, "")

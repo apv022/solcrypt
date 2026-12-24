@@ -103,7 +103,7 @@ func TestChromeIDMatchesHost(t *testing.T) {
 	if err != nil || id != browserzip.ChromeID {
 		t.Fatalf("%s %v", id, err)
 	}
-	src, err := os.ReadFile("../solcrypt-native/install.go")
+	src, err := os.ReadFile("../../internal/nativehost/install.go")
 	if err != nil {
 		t.Fatal(err)
 	}
