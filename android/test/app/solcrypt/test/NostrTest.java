@@ -80,6 +80,17 @@ final class NostrTest {
                 String malformed = Json.write(Json.map("kind",0,"created_at",1000,"content",bad,"tags",Collections.emptyList()));
                 T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(malformed,pub,1000),"unsafe metadata");
             }
+            String auth = Json.write(Json.map("kind",24242,"created_at",1000,"content","Upload fixture",
+                "tags",Arrays.asList(Arrays.asList("t","upload"),Arrays.asList("size","152"),
+                    Arrays.asList("x",pub),Arrays.asList("expiration","4600"))));
+            T.check(Nostr.sign(s,pub,auth,1000).contains("24242"),"one file");
+            Nostr.parse(auth.replace("upload","media"),pub,1000);
+            for (String bad : Arrays.asList(auth.replace(pub,""),auth.replace("152","0"),auth.replace("152","99999999"),
+                    auth.replace("4600","4601"),auth.replace("4600","1000"),auth.replace("size","x"),
+                    auth.replace("upload","get"),auth.replace("upload","list"),auth.replace("upload","delete"),
+                    auth.replace("24242","27235"),auth.replace("size","wallet"))) {
+                T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(bad,pub,1000),"invalid upload");
+            }
             String empty = Json.write(Json.map("kind",10011,"created_at",1000,"content","","tags",Collections.emptyList()));
             T.throwsA(IllegalArgumentException.class, () -> Nostr.sign(s,pub,empty,1000),"standalone identity list");
             for (String bad : Arrays.asList(empty.replace("[]","[[\"i\",\"github:fake\"]]"), empty.replace("\"\"", "\"payload\""), empty.replace("10011","10002"))) {

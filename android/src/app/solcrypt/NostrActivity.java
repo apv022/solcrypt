@@ -42,7 +42,7 @@ public class NostrActivity extends BaseActivity {
     private static java.lang.ref.WeakReference<Session> previous = new java.lang.ref.WeakReference<>(null);
     private static String previousClient, previousKey;
     private static long previousEpoch, until;
-    private boolean profile, clear;
+    private boolean profile, clear, upload;
 
     private String caller() throws Exception {
         String name = getCallingPackage();
@@ -95,7 +95,7 @@ public class NostrActivity extends BaseActivity {
                 method = in.getStringExtra("type");
                 boolean sign = "sign_event".equals(method);
                 if (!sign && !("get_public_key".equals(method) && raw.isEmpty())) {
-                    android.widget.Toast.makeText(this, "SolCrypt supports public keys, public profiles and text notes only.", android.widget.Toast.LENGTH_LONG).show();
+                    android.widget.Toast.makeText(this, "Unsupported signer operation. No permission granted.", android.widget.Toast.LENGTH_LONG).show();
                     throw new SecurityException();
                 }
                 String current = in.getStringExtra("current_user");
@@ -107,17 +107,28 @@ public class NostrActivity extends BaseActivity {
                         event = Nostr.parse(raw, current, System.currentTimeMillis()/1000, followup);
                         previous.clear();
                     } catch (IllegalArgumentException rejected) {
-                        android.widget.Toast.makeText(this, "Unsupported or invalid event. Only public profiles and text notes are supported.", android.widget.Toast.LENGTH_LONG).show();
+                        android.widget.Toast.makeText(this, "Request denied. For uploads use a file-specific Blossom authorization or paste an HTTPS image URL.", android.widget.Toast.LENGTH_LONG).show();
                         throw rejected;
                     }
                 }
+                upload = sign && Long.valueOf(24242).equals(event.get("kind"));
                 profile = sign && Long.valueOf(0).equals(event.get("kind"));
                 clear = sign && Long.valueOf(10011).equals(event.get("kind"));
-                col.addView(Ui.title(this, clear ? "Publish an empty external identity list?" : profile ? "Replace your public profile" : sign ? "Sign one public text note" : "Share a public key"));
+                col.addView(Ui.title(this, upload ? "Authorize a Blossom upload" : clear ? "Publish an empty external identity list?" : profile ? "Replace your public profile" : sign ? "Sign one public text note" : "Share a public key"));
                 line(col, client);
                 if (sign) {
                     line(col, "Kind " + event.get("kind") + " · created_at " + event.get("created_at"));
-                    if (clear) {
+                    if (upload) {
+                        Map<String,String> f = Nostr.uploadFields(Json.arr(event.get("tags")));
+                        line(col, "media".equals(f.get("t")) ? "Media upload with server processing" : "Upload original file");
+                        line(col, f.containsKey("server") ? "Server restriction: " + f.get("server") :
+                                "Any Blossom server can accept this authorization. No server restriction.");
+                        line(col, "Original file: " + f.get("size") + " bytes");
+                        line(col, "SHA-256: " + f.get("x"));
+                        line(col, "Reusable until " + java.time.Instant.ofEpochSecond(Long.parseLong(f.get("expiration"))));
+                        line(col, "The app supplies this description. SolCrypt cannot see the file.");
+                        line(col, Json.write(event.get("content")));
+                    } else if (clear) {
                         line(col, "Empty public list. This erases existing social account proofs. Cancel may stop Amethyst from saving your profile.");
                     } else if (profile) {
                         line(col, "Omitted fields may disappear. Links and NIP-05 are unverified.");
@@ -128,7 +139,7 @@ public class NostrActivity extends BaseActivity {
                     } else {
                         line(col, Json.write(event.get("content")));
                     }
-                    line(col, "Tags " + Json.write(event.get("tags")));
+                    if (!upload) line(col, "Tags " + Json.write(event.get("tags")));
                     Button show = Ui.flat(this, "Show raw event");
                     android.widget.TextView details = Ui.text(this, raw, 16, R.color.text);
                     details.setVisibility(View.GONE);
@@ -226,7 +237,7 @@ public class NostrActivity extends BaseActivity {
         try {
             byte[] binding = Json.write(java.util.Arrays.asList(kid, epoch, deadline, client, id, method, key, raw))
                     .getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            String operation = profile ? "Replace profile" : clear ? "Clear social proofs" :
+            String operation = upload ? "Authorize file upload" : profile ? "Replace profile" : clear ? "Clear social proofs" :
                     "sign_event".equals(method) ? "Sign public note" : "Share public key";
             NostrBio.ask(this, kid, operation, binding, signal, new NostrBio.Result() {
                 public void success(Runnable proof) {

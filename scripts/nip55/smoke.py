@@ -29,7 +29,7 @@ def scroll(pattern,up=False):
         for n in ui():
             if re.search(pattern,label(n),re.I):
                 _,y,_,b=map(int,re.findall(r'\d+',n['bounds']))
-                if b-y>30: return n
+                if b-y>12: return n
         shell('input','swipe',360,400 if up else 1100,360,1100 if up else 400,380)
     raise AssertionError(pattern)
 def password():

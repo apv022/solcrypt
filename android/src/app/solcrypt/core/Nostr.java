@@ -206,6 +206,32 @@ public final class Nostr {
         }
     }
 
+    // Amethyst 1.22.2 AndroidMediaUploader uses BUD-02 or BUD-05.
+    // Restrict each authorization to a single original blob, never a bearer
+    // token for arbitrary uploads. No network lookup or file access here.
+    public static Map<String,String> uploadFields(List<Object> tags) {
+        Map<String,String> fields = new java.util.LinkedHashMap<>();
+        for (Object tag : tags) {
+            List<Object> pair = Json.arr(tag);
+            require(pair.size() == 2);
+            String name = (String) pair.get(0), value = (String) pair.get(1);
+            require(fields.put(name, value) == null);
+            switch (name) {
+                case "t": require("upload".equals(value) || "media".equals(value)); break;
+                case "x": require(value.matches("[a-f0-9]{64}")); break;
+                case "size": require(value.matches("[1-9][0-9]{0,7}") && Long.parseLong(value) <= 20971520); break;
+                case "expiration": require(value.matches("[1-9][0-9]{0,9}")); break;
+                case "server":
+                    require(value.length() <= 253 && value.matches("([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,63}"));
+                    break;
+                case "client": require("Amethyst".equals(value)); break;
+                default: throw new IllegalArgumentException();
+            }
+        }
+        require(fields.keySet().containsAll(Arrays.asList("t","x","size","expiration")));
+        return fields;
+    }
+
     /** Validate before preview and again immediately before signing. */
     public static Map<String,Object> parse(String raw, String hex, long now) throws GeneralSecurityException {
         return parse(raw, hex, now, false);
@@ -215,7 +241,8 @@ public final class Nostr {
         require(raw.length() <= 16384 && raw.getBytes(StandardCharsets.UTF_8).length <= 16384);
         Map<String,Object> event = Json.obj(Json.parse(raw, true));
         boolean emptyList = profileFollowup && event != null && Long.valueOf(10011).equals(event.get("kind"));
-        require(event != null && (emptyList || Long.valueOf(0).equals(event.get("kind")) || Long.valueOf(1).equals(event.get("kind"))) && event.get("created_at") instanceof Long);
+        boolean upload = event != null && Long.valueOf(24242).equals(event.get("kind"));
+        require(event != null && (upload || emptyList || Long.valueOf(0).equals(event.get("kind")) || Long.valueOf(1).equals(event.get("kind"))) && event.get("created_at") instanceof Long);
         long created = (Long) event.get("created_at");
         require(created >= now - 300 && created <= now + 30);
         if (emptyList) require("".equals(event.get("content")));
@@ -227,6 +254,11 @@ public final class Nostr {
             List<Object> parts = Json.arr(tag);
             require(parts != null && !parts.isEmpty() && parts.size() <= 8);
             for (Object part : parts) visible(part, 512);
+        }
+        if (upload) {
+            visible(event.get("content"), 512);
+            long expires = Long.parseLong(uploadFields(tags).get("expiration"));
+            require(expires > created && expires > now && expires <= created + 3600);
         }
         if (Long.valueOf(0).equals(event.get("kind"))) profile((String) event.get("content"), tags);
         if (event.containsKey("sig")) require("".equals(event.remove("sig")));
