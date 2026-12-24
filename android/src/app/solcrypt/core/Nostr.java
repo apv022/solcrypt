@@ -38,12 +38,12 @@ public final class Nostr {
         return vault.signerOp("b." + url(hash(client)), client);
     }
 
-    private static ECPrivateKeyParameters privateKey(byte[] key) {
+    static ECPrivateKeyParameters privateKey(byte[] key) {
         require(key.length == 32);
         return new ECPrivateKeyParameters(new BigInteger(1, key), BIP340Signer.getDomain());
     }
 
-    private static byte[] pub(byte[] key) {
+    static byte[] pub(byte[] key) {
         ECPrivateKeyParameters k = privateKey(key);
         try {
             return new FixedPointCombMultiplier().multiply(k.getParameters().getG(), k.getD())
@@ -53,7 +53,7 @@ public final class Nostr {
         }
     }
 
-    private static byte[] generate() {
+    static byte[] generate() {
         ECKeyPairGenerator generator = new ECKeyPairGenerator();
         generator.init(new ECKeyGenerationParameters(BIP340Signer.getDomain(), new SecureRandom()));
         ECPrivateKeyParameters k = (ECPrivateKeyParameters) generator.generateKeyPair().getPrivate();
@@ -409,7 +409,7 @@ public final class Nostr {
     }
 
     /** JSON.stringify for NIP-01 must not apply the vault's HTML escaping. */
-    private static byte[] digest(Map<String,Object> event, String hex) throws GeneralSecurityException {
+    static byte[] digest(Map<String,Object> event, String hex) throws GeneralSecurityException {
         StringBuilder b = new StringBuilder();
         Json.canonical(b, Arrays.asList(0, hex, event.get("created_at"), event.get("kind"), event.get("tags"), event.get("content")));
         return hash(b.toString());
@@ -421,33 +421,52 @@ public final class Nostr {
 
     public static String sign(Session session, String hex, String raw, long now, boolean profileFollowup) throws GeneralSecurityException {
         Map<String,Object> event = parse(raw, hex, now, profileFollowup);
-        byte[] id = digest(event, hex);
         byte[] secret = read(session, hex);
         try {
-            BIP340Signer signer = new BIP340Signer();
-            ECPrivateKeyParameters k = privateKey(secret);
-            byte[] sig;
-            try {
-                signer.init(true, k);
-                signer.update(id, 0, id.length);
-                sig = signer.generateSignature();
-            } finally {
-                k.destroy();
-            }
-            ECPublicKeyParameters pub = BIP340Signer.decodePublicKey(Crypto.unhex(hex));
-            require(pub != null);
-            signer.init(false, pub);
-            signer.update(id, 0, id.length);
-            require(signer.verifySignature(sig));
-            event.put("id", Crypto.hex(id));
-            event.put("sig", Crypto.hex(sig));
-            return Json.write(event);
+            return signed(event, hex, secret);
         } finally {
             Crypto.wipe(secret);
         }
     }
 
-    private static byte[] read(Session session, String hex) throws GeneralSecurityException {
+    /** Signs an event that was already checked, and verifies the result before returning it. */
+    static String signed(Map<String,Object> event, String hex, byte[] secret) throws GeneralSecurityException {
+        byte[] id = digest(event, hex);
+        BIP340Signer signer = new BIP340Signer();
+        ECPrivateKeyParameters k = privateKey(secret);
+        byte[] sig;
+        try {
+            signer.init(true, k);
+            signer.update(id, 0, id.length);
+            sig = signer.generateSignature();
+        } finally {
+            k.destroy();
+        }
+        require(verified(id, hex, sig));
+        event.put("pubkey", hex);
+        event.put("id", Crypto.hex(id));
+        event.put("sig", Crypto.hex(sig));
+        return Json.write(event);
+    }
+
+    private static boolean verified(byte[] id, String hex, byte[] sig) {
+        ECPublicKeyParameters key = BIP340Signer.decodePublicKey(Crypto.unhex(hex));
+        if (key == null) return false;
+        BIP340Signer verifier = new BIP340Signer();
+        verifier.init(false, key);
+        verifier.update(id, 0, id.length);
+        return verifier.verifySignature(sig);
+    }
+
+    /** True for a complete event whose id and signature both hold. */
+    static boolean verified(Map<String,Object> event) throws GeneralSecurityException {
+        String hex = Json.str(event, "pubkey", ""), sig = Json.str(event, "sig", "");
+        if (event == null || !hex.matches("[a-f0-9]{64}") || !sig.matches("[a-f0-9]{128}")) return false;
+        byte[] id = digest(event, hex);
+        return Crypto.hex(id).equals(event.get("id")) && verified(id, hex, Crypto.unhex(sig));
+    }
+
+    static byte[] read(Session session, String hex) throws GeneralSecurityException {
         byte[] data = Crypto.unb64(session.vault().signerValue("k." + url(Crypto.unhex(hex))));
         require(data.length == 60);
         byte[] vk = session.keyCopy();

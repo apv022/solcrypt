@@ -6,6 +6,7 @@ public final class Main {
         String root = args.length > 0 ? args[0] : "..";
         JsonTest.register();
         NostrTest.register(root);
+        RemoteTest.register(root);
         CryptoTest.register(root);
         CrdtTest.register();
         TotpTest.register();
