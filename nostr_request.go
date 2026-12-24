@@ -308,12 +308,13 @@ func verify(n note) bool {
 }
 
 var profileURL = regexp.MustCompile(`^https://[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?([.][a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+(/[A-Za-z0-9_./?&=%+~:#@!,-]*)?$`)
+var profileLUD16 = regexp.MustCompile(`^[a-z0-9_-]+([.][a-z0-9_-]+)*@([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?[.])+[a-zA-Z]{2,63}$`)
 var profileNIP05 = regexp.MustCompile(`^[a-z0-9._-]+@[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+$`)
 
 // A metadata event replaces the complete public profile. Never fetch links,
 // grant a standing permission or allow a tag to override a reviewed field.
 func profileOK(n note) bool {
-	if !fields(n.Content, "name", "display_name", "about", "picture", "banner", "website", "nip05", "pronouns") {
+	if !fields(n.Content, "name", "display_name", "about", "picture", "banner", "website", "nip05", "lud16", "pronouns") {
 		return false
 	}
 	var m map[string]string
@@ -328,6 +329,10 @@ func profileOK(n note) bool {
 		case "picture", "banner", "website":
 			u, e := url.Parse(v)
 			if e != nil || u.User != nil || len(u.Hostname()) > 253 || !profileURL.MatchString(v) {
+				return false
+			}
+		case "lud16":
+			if len(v) > 254 || strings.IndexByte(v, '@') > 64 || !profileLUD16.MatchString(v) {
 				return false
 			}
 		case "nip05":

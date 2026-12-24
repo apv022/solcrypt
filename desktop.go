@@ -17,12 +17,13 @@ import (
 // ticket. It grants no operation without password and native confirmation.
 func (a *App) issueDesktopTicket(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	check := r.Header.Get("X-SolCrypt-Desktop") == "check"
 	host, port, err := net.SplitHostPort(r.Host)
 	n, _ := strconv.Atoi(port)
 	if err != nil || host != "solcrypt.localhost" || n < 1 || n > 65535 || port != strconv.Itoa(n) ||
 		r.Header.Get("Origin") != "http://"+r.Host || r.Header.Get("Sec-Fetch-Site") != "same-origin" ||
 		r.Header.Get("Sec-Fetch-Dest") != "empty" || len(r.Header.Values("Cookie")) != 0 ||
-		r.Header.Get("X-SolCrypt-Desktop") != "prepare" || r.ContentLength != 0 || r.URL.RawQuery != "" ||
+		(!check && r.Header.Get("X-SolCrypt-Desktop") != "prepare") || r.ContentLength != 0 || r.URL.RawQuery != "" ||
 		!a.localHuman(sol.Call{Caller: sol.CallerOf(r)}) || a.cfg.Desktop == nil {
 		w.WriteHeader(403)
 		return
@@ -31,6 +32,14 @@ func (a *App) issueDesktopTicket(w http.ResponseWriter, r *http.Request) {
 	defer a.mu.Unlock()
 	if a.vk == nil || a.desktopBusy {
 		w.WriteHeader(403)
+		return
+	}
+	if a.cfg.DialogAvailable != nil && !a.cfg.DialogAvailable() {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	if check {
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	a.desktopEpoch = a.lockEpoch
@@ -60,11 +69,14 @@ func (a *App) desktopExtension(ctx context.Context, c sol.Call) (any, error) {
 	clear(vk)
 	active := func() bool { return ctx.Err() == nil && a.stillUnlocked(epoch) }
 	if err != nil || !active() {
-		return nil, sol.Errorf("forbidden", "Local extension setup denied")
+		return nil, sol.Errorf("unauthorized", "Could not reauthenticate")
 	}
 	path, err := a.cfg.Desktop(ctx, in.Browser, active)
 	if err != nil || !active() {
-		return nil, sol.Errorf("unavailable", "Desktop setup stopped. Check the local signed installation, browser profile, helper registration and Zenity or KDialog.")
+		if stage, ok := err.(DesktopStage); ok && active() {
+			return nil, sol.Errorf("unavailable", string(stage))
+		}
+		return nil, sol.Errorf("unavailable", "desktop_session")
 	}
 	version, _, _, err := DesktopExtension()
 	if err != nil {
@@ -72,3 +84,8 @@ func (a *App) desktopExtension(ctx context.Context, c sol.Call) (any, error) {
 	}
 	return map[string]string{"path": path, "version": version}, nil
 }
+
+// DesktopStage carries fixed UI codes only, never paths, command output or secrets.
+type DesktopStage string
+
+func (s DesktopStage) Error() string { return string(s) }

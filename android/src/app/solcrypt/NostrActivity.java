@@ -121,7 +121,9 @@ public class NostrActivity extends BaseActivity {
                         line(col, "Empty public list. This erases existing social account proofs. Cancel may stop Amethyst from saving your profile.");
                     } else if (profile) {
                         line(col, "Omitted fields may disappear. Links and NIP-05 are unverified.");
-                        for (Map.Entry<String,Object> field : Json.obj(Json.parse((String) event.get("content"))).entrySet())
+                        Map<String,Object> fields = Json.obj(Json.parse((String) event.get("content")));
+                        if (fields.containsKey("lud16")) line(col, "Public Lightning address (lud16). Unverified. No payment is authorized.");
+                        for (Map.Entry<String,Object> field : fields.entrySet())
                             line(col, field.getKey() + " = " + Json.write(field.getValue()));
                     } else {
                         line(col, Json.write(event.get("content")));

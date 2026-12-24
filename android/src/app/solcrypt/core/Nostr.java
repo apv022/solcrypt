@@ -169,6 +169,10 @@ public final class Nostr {
                     require(uri.getHost() != null && uri.getHost().length() <= 253 && uri.getUserInfo() == null);
                     require(value.matches("https://[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+(/[A-Za-z0-9_./?&=%+~:#@!,-]*)?"));
                     break;
+                case "lud16":
+                    require(value.length() <= 254 && value.indexOf('@') <= 64 &&
+                            value.matches("[a-z0-9_-]+([.][a-z0-9_-]+)*@([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?[.])+[a-zA-Z]{2,63}"));
+                    break;
                 case "nip05":
                     require(value.length() <= 254 && value.matches("[a-z0-9._-]+@[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+"));
                     break;

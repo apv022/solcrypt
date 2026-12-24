@@ -126,7 +126,7 @@ with sync_playwright() as pw:
     assert 'No change' in p.inner_text('#update-status')
     p.bring_to_front()
     check(p,'offers 0.3.1')
-    answer(p,['Right','Return'])
+    answer(p,['Down','space','Return'])
     manager.wait_for_timeout(1200)
     print('After approval',manager.locator('extensions-item').all_inner_texts(),flush=True)
     assert json.loads((ext/'manifest.json').read_text())['version']=='0.3.1'

@@ -112,6 +112,7 @@ async function run(op, { key, client, token }, file) {
       <strong>${p.Client}</strong><p>${p.Method} · one request only</p>
       ${p.Event?.kind === 0 ? html`<strong>Replace your public profile</strong>
         <p>Omitted fields may disappear. Links and NIP-05 are unverified.</p>
+        ${JSON.parse(p.Event.content).lud16 ? html`<p>Public Lightning address (lud16). Unverified. No payment is authorized.</p>` : ''}
         <pre dir="ltr">${JSON.stringify(JSON.parse(p.Event.content), null, 2)}</pre>` : ''}
       <pre dir="ltr">${JSON.stringify(p.Event, null, 2)}</pre>
       <button data-n="deny" data-token="${p.Token}">Deny</button>

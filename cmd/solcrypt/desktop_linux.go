@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -243,10 +242,7 @@ func confirm(from, to string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	text := "Update the local SolCrypt browser extension from " + from + " to " + to + "? Only approve if you just clicked Update extension."
-	if _, err := os.Stat("/usr/bin/zenity"); err == nil {
-		return exec.CommandContext(ctx, "/usr/bin/zenity", "--question", "--default-cancel", "--title=SolCrypt update", "--text="+text).Run() == nil
-	}
-	return exec.CommandContext(ctx, "/usr/bin/kdialog", "--title", "SolCrypt update", "--yesno", text, "--defaultno").Run() == nil
+	return desktopConsent(ctx, "SolCrypt update", text)
 }
 
 // Chrome opens a fresh process for each direct Options request. One small

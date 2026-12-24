@@ -325,3 +325,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Exercise real Android enrollment on the disposable emulator using only a test PIN and virtual sensor.
 - Require fresh, vault-specific Keystore approval after explicit review. Exercise native prompt cancellation, large text, raw preview, matching key and consecutive Amethyst events.
 - Keep the signer and enrollment paths compatible with both D8 and the lambda-free toolchain.
+- Check dialog availability before reauthentication and report fixed setup stages. Accept bounded lud16 public profile metadata only, without resolution or payments.

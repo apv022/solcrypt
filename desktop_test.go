@@ -53,6 +53,14 @@ func TestDesktopConsent(t *testing.T) {
 			t.Fatal(k)
 		}
 	}
+	a.cfg.DialogAvailable = func() bool { return false }
+	if ticket("", "") != "" || a.desktopTicket != "" {
+		t.Fatal("missing dialog")
+	}
+	a.cfg.DialogAvailable = func() bool { return true }
+	if ticket("X-SolCrypt-Desktop", "check") != "" || a.desktopTicket != "" {
+		t.Fatal("preflight minted ticket")
+	}
 	in := map[string]string{"ticket": ticket("", ""), "browser": "brave", "password": pw}
 	b, _ := json.Marshal(in)
 	for _, who := range []sol.Caller{{Self: true, Person: a.me, Device: a.dev, Agent: "bot"}, {Self: true, Person: a.me, Device: "paired"}} {

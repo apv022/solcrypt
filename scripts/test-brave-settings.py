@@ -35,6 +35,17 @@ def setup(browser, version, deny=False):
     assert button.is_enabled()
     button.evaluate('b=>b.click()')
     assert not ui.locator('.dlg-form').count()
+    if deny:
+        ui.route('**/desktop-ticket',lambda route: route.fulfill(status=503))
+        button.click()
+        button.locator('xpath=self::*[not(@disabled)]').wait_for()
+        assert 'Install KDialog' in ui.inner_text('#desktop-status') and not ui.locator('.dlg-form').count()
+        ui.unroute('**/desktop-ticket')
+        button.click()
+        ui.fill('.dlg-form input[name=p1]','incorrect fixture')
+        ui.click('.dlg-form button[type=submit]')
+        ui.locator('[data-s=desktop]:enabled').wait_for()
+        assert 'Check your master password' in ui.inner_text('#desktop-status')
     button.click()
     ui.fill('.dlg-form input[name=p1]',password)
     ui.click('.dlg-form button[type=submit]')
@@ -44,11 +55,12 @@ def setup(browser, version, deny=False):
         print(ui.inner_text('#desktop-status'),flush=True)
         raise
     time.sleep(.6)
-    keys=['Escape'] if deny else ['Right','Return']
+    keys=['Escape'] if deny else ['Down','space','Return']
     subprocess.run(['xdotool','windowfocus',win,'key',*keys],check=True)
     ui.locator('[data-s=desktop]:enabled').wait_for()
     print('Settings',ui.inner_text('#desktop-status'),flush=True)
     if deny:
+        assert 'Desktop confirmation' in ui.inner_text('#desktop-status')
         assert not managed.exists() and not (profile/'NativeMessagingHosts/app.solcrypt.native.json').exists()
     else:
         assert ui.inner_text('#desktop-path')==str(managed)

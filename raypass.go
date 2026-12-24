@@ -66,7 +66,8 @@ func (realClock) AfterFunc(d time.Duration, f func()) func() bool {
 type Config struct {
 	// Desktop installs only the embedded browser bundle after independent desktop consent.
 	// The callback must recheck the unlock generation after prompting.
-	Desktop func(context.Context, string, func() bool) (string, error)
+	Desktop         func(context.Context, string, func() bool) (string, error)
+	DialogAvailable func() bool
 	// Listener is where the UI and actions are served; nil means sol.Serve (SOL_APP_LISTEN).
 	Listener net.Listener
 	// Clock overrides the time source (tests).

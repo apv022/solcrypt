@@ -181,7 +181,7 @@ function drawSettings(focus) {
             <button type="button" data-s="copy-folder">Copy folder path</button>
             <p><b>Already using this folder?</b> Click Reload on the SolCrypt extension card. Check the version and use Extension options → Test connection.</p>
           </div>
-          <small>Linux desktop · Requires Zenity or KDialog. The browser controls installation and reload. Firefox requires a signed XPI for permanent installation.</small>
+          <small>Linux desktop · Requires Zenity or KDialog. In KDialog, select Approve once and press OK. The browser controls installation and reload. Firefox requires a signed XPI for permanent installation.</small>
         </div>
         <details class="manual-setup">
         <summary>Manual setup and connection help</summary>
@@ -355,22 +355,46 @@ async function desktopSetup(button) {
   if (!localDesktop() || !['brave','chromium'].includes(browser)) return;
   button.disabled = select.disabled = true;
   $('desktop-result').hidden = true;
+  const help = {
+    desktop_session: 'Open the unlocked app on the same Linux desktop. Check that Sol is running in your graphical session with the standard configuration folder.',
+    desktop_app: 'Check that Sol and the signed SolCrypt app are installed locally with safe ownership and permissions.',
+    desktop_profile: 'Open the selected browser once. Its standard profile folder must belong to you and must not be linked or writable by others.',
+    desktop_bundle: 'The embedded extension failed validation. Update the signed SolCrypt app.',
+    desktop_consent: 'Desktop confirmation was cancelled, timed out or could not open. Retry and approve the separate desktop window.',
+    desktop_helper: 'The native helper failed its installation checks. Repair the signed local installation.',
+    desktop_registration: 'Could not register the helpers. Check the local Sol connection and use Test connection in extension options. Conflicting registrations are never overwritten.',
+    desktop_permission: 'Could not write to the private extension folder. Check permissions, free space and other updates in progress.',
+    desktop_validation: 'The managed folder failed validation or contains a newer version. Existing files were preserved.',
+    unauthorized: 'Check your master password and try again.',
+    forbidden: 'Setup expired or the local owner check failed. Reopen Settings on this computer and retry.',
+    dialog: 'Install KDialog or Zenity once using your graphical package manager, then retry. SolCrypt needs a separate desktop confirmation.',
+  };
+  const request = async mode => {
+    const response = await fetch('/desktop-ticket', {method:'POST', mode:'same-origin', credentials:'omit',
+      redirect:'error', cache:'no-store', headers:{'X-SolCrypt-Desktop':mode}});
+    if (!response.ok) throw new Error(response.status === 503 ? 'dialog' : 'forbidden');
+    return response;
+  };
+  status.textContent = 'Checking desktop confirmation…';
   try {
+    await request('check');
+    if (!alive() || !button.isConnected) return;
+    status.textContent = '';
     const password = await askPassword('Prepare extension for ' + (browser === 'brave' ? 'Brave' : 'Chromium'),
       'Confirm your master password. Then approve the separate prompt on this desktop.', 'Continue');
     if (!password || !alive() || !button.isConnected) return;
     status.textContent = 'Waiting for desktop confirmation…';
-    const response = await fetch('/desktop-ticket', {method:'POST', mode:'same-origin', credentials:'omit',
-      redirect:'error', cache:'no-store', headers:{'X-SolCrypt-Desktop':'prepare'}});
-    if (!response.ok || !alive() || !button.isConnected) throw new Error();
+    const response = await request('prepare');
+    if (!alive() || !button.isConnected) return;
     const result = await rp('desktop_extension', {browser, password, ticket:await response.text()});
     if (!alive() || !button.isConnected) return;
     $('desktop-path').textContent = result.path;
     $('desktop-page').textContent = $('ext-page').textContent;
     $('desktop-result').hidden = false;
     status.textContent = result.version + ' ready on disk. Finish in your browser.';
-  } catch {
-    if (alive()) status.textContent = 'Setup stopped. Check your password, local signed app, desktop prompt and browser profile. Existing registrations are preserved.';
+  } catch (e) {
+    if (alive()) status.textContent = Object.hasOwn(help,e?.message) ? help[e.message] :
+      Object.hasOwn(help,e?.code) ? help[e.code] : 'Could not reach desktop setup. Check the local Sol app and reopen Settings.';
   } finally {
     button.disabled = select.disabled = false;
   }
