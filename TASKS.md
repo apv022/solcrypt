@@ -371,3 +371,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Test Primal through the visible composer and repeat login with Approve once.
 - Exercise isolated Primal relay hints and cancellation and bound Quartz expiry across a clock tick.
 - Acknowledge Primal cache protocol negotiation before relay hint lookup.
+- Use function predicates for Primal response checks under strict content security policy.

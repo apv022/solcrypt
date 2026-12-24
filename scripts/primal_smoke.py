@@ -127,7 +127,7 @@ def login(b,password,guest):
     review.locator('input[value="'+key+'"]').check()
     assert review.is_hidden('#password')
     review.click('#allow')
-    site.wait_for_function('window.fixtureSigned===true',timeout=7000)
+    site.wait_for_function('()=>window.fixtureSigned===true',timeout=7000)
     print('PASS production Primal composer received reviewed kind 1, all publication disabled',flush=True)
     site.bring_to_front()
     site.wait_for_timeout(3000)
@@ -140,6 +140,6 @@ def login(b,password,guest):
     assert cancel.inner_text('#origin')=='https://primal.net' and 'get_public_key' in cancel.inner_text('#method')
     from nip07_fixture import deny_popup
     deny_popup(cancel)
-    site.wait_for_function("window.refused && localStorage.loginType==='guest' && !localStorage.pubkey",timeout=8000)
+    site.wait_for_function("()=>window.refused && localStorage.loginType==='guest' && !localStorage.pubkey",timeout=8000)
     print('PASS Primal refused on explicit denial, guest restored',flush=True)
     return site
