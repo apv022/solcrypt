@@ -30,6 +30,9 @@ public class NostrActivity extends BaseActivity {
     private long epoch, deadline;
     private EditText password;
     private boolean busy;
+    private String kid;
+    private android.os.CancellationSignal pending;
+    private Runnable afterFocus;
     private final boolean creating = this instanceof NostrCreateActivity;
     private static final Map<String,Long> seen = new LinkedHashMap<>();
 
@@ -62,6 +65,7 @@ public class NostrActivity extends BaseActivity {
                 android.widget.Toast.makeText(this, "Unlock SolCrypt first, then retry in the requesting app.", android.widget.Toast.LENGTH_LONG).show();
                 throw new SecurityException();
             }
+            kid = session.keyring().id;
             LinearLayout col = Ui.column(this);
             int pad = Ui.dp(this, 20);
             col.setPadding(pad, pad, pad, pad);
@@ -110,19 +114,29 @@ public class NostrActivity extends BaseActivity {
                 profile = sign && Long.valueOf(0).equals(event.get("kind"));
                 clear = sign && Long.valueOf(10011).equals(event.get("kind"));
                 col.addView(Ui.title(this, clear ? "Publish an empty external identity list?" : profile ? "Replace your public profile" : sign ? "Sign one public text note" : "Share a public key"));
-                col.addView(Ui.text(this, client, 15, R.color.text));
+                line(col, client);
                 if (sign) {
+                    line(col, "Kind " + event.get("kind") + " · created_at " + event.get("created_at"));
                     if (clear) {
-                        col.addView(Ui.text(this, "Separate public event (10011). This can erase existing social account proofs. Only approve for a new profile or to clear all proofs. Cancel may stop Amethyst from saving your profile.", 16, R.color.text));
+                        line(col, "Empty public list. This erases existing social account proofs. Cancel may stop Amethyst from saving your profile.");
+                    } else if (profile) {
+                        line(col, "Omitted fields may disappear. Links and NIP-05 are unverified.");
+                        for (Map.Entry<String,Object> field : Json.obj(Json.parse((String) event.get("content"))).entrySet())
+                            line(col, field.getKey() + " = " + Json.write(field.getValue()));
+                    } else {
+                        line(col, Json.write(event.get("content")));
                     }
-                    if (profile) {
-                        col.addView(Ui.text(this, "Public profile replacement. Omitted fields may disappear. Links and NIP-05 are unverified.", 16, R.color.text));
-                        for (Map.Entry<String,Object> field : Json.obj(Json.parse((String) event.get("content"))).entrySet()) {
-                            col.addView(Ui.text(this, field.getKey() + " = " + Json.write(field.getValue()), 16, R.color.text));
-                        }
-                    }
-                    String preview = Json.write(event);
-                    col.addView(Ui.text(this, preview, 16, R.color.text));
+                    line(col, "Tags " + Json.write(event.get("tags")));
+                    Button show = Ui.flat(this, "Show raw event");
+                    android.widget.TextView details = Ui.text(this, raw, 16, R.color.text);
+                    details.setVisibility(View.GONE);
+                    show.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                        boolean expand = details.getVisibility() == View.GONE;
+                        details.setVisibility(expand ? View.VISIBLE : View.GONE);
+                        show.setText(expand ? "Hide raw event" : "Show raw event");
+                    }});
+                    action(col, show);
+                    col.addView(details, Ui.matchWrap(this, 8));
                 }
                 if (!sign) {
                     col.addView(Ui.text(this, "Share only this public key. No background signing or decryption permissions will be granted.", 15, R.color.text));
@@ -138,18 +152,30 @@ public class NostrActivity extends BaseActivity {
                     if (seen.containsKey(replay) || seen.size() >= 1024) throw new SecurityException();
                     seen.put(replay, deadline + 300000);
                 }
-                col.addView(password);
+                boolean biometric = NostrBio.enabled(this, kid) && NostrBio.supported(this);
+                line(col, biometric ? "Use biometrics below or enter your master password." : "Enter your master password to approve or block.");
+                col.addView(password, Ui.matchWrap(this, 10));
                 for (String hex : repo.vault().nostrKeys()) {
                     if (!sign || hex.equals(current)) {
-                        col.addView(Ui.text(this, hex, 14, R.color.text));
-                        button(col, "Approve once with this key", hex, false);
+                        col.addView(Ui.label(this, "Public identity"), Ui.matchWrap(this, 22));
+                        line(col, Nostr.npub(hex));
+                        line(col, hex);
+                        if (biometric) {
+                            Button auth = Ui.button(this, "Approve once with biometrics", true);
+                            auth.setOnClickListener(new View.OnClickListener() {
+                                public void onClick(View v) { authenticate(hex, auth); }
+                            });
+                            action(col, auth);
+                        }
+                        button(col, "Approve once with password", hex, false);
                     }
                 }
-                button(col, "Block this app", null, true);
+
             }
             Button deny = Ui.flat(this, "Cancel");
             deny.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { reject(); } });
-            col.addView(deny);
+            action(col, deny);
+            if (!creating) button(col, "Block this app with password", null, true);
             timer.postDelayed(new Runnable() { public void run() { reject(); } }, 60000);
         } catch (Exception | LinkageError e) { reject(); }
     }
@@ -175,7 +201,91 @@ public class NostrActivity extends BaseActivity {
                 });
             }
         });
-        col.addView(b);
+        action(col, b);
+    }
+
+    private void line(LinearLayout col, String text) {
+        col.addView(Ui.text(this, text, 17, R.color.text), Ui.matchWrap(this, 14));
+    }
+
+    private void action(LinearLayout col, Button b) {
+        b.setFilterTouchesWhenObscured(true);
+        b.setSingleLine(false);
+        b.setMinHeight(Ui.dp(this, 52));
+        col.addView(b, Ui.matchWrap(this, 14));
+    }
+
+    private void authenticate(String key, Button auth) {
+        if (busy || !isResumedNow() || !hasWindowFocus() || isFinishing()) return;
+        busy = true;
+        password.setText("");
+        android.os.CancellationSignal signal = new android.os.CancellationSignal();
+        pending = signal;
+        try {
+            byte[] binding = Json.write(java.util.Arrays.asList(kid, epoch, deadline, client, id, method, key, raw))
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            String operation = profile ? "Replace profile" : clear ? "Clear social proofs" :
+                    "sign_event".equals(method) ? "Sign public note" : "Share public key";
+            NostrBio.ask(this, kid, operation, binding, signal, new NostrBio.Result() {
+                public void success(Runnable proof) {
+                    if (pending != signal || afterFocus != null) return;
+                    // The system prompt can deliver success before it returns window focus.
+                    afterFocus = new Runnable() { public void run() {
+                        if (pending != signal) return;
+                        pending = null;
+                        try {
+                            proof.run();
+                            complete(key, false);
+                        } catch (RuntimeException e) { reject(); }
+                    }};
+                    timer.postDelayed(new Runnable() {
+                        public void run() { if (pending == signal) reject(); }
+                    }, 2000);
+                    finishPrompt();
+                }
+                public void cancel() { if (pending == signal) reject(); }
+                public void password() {
+                    if (pending != signal) return;
+                    cancelPrompt();
+                    busy = false;
+                    auth.setVisibility(View.GONE);
+                    android.widget.Toast.makeText(NostrActivity.this, "Biometrics unavailable. Use your master password.", android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+        } catch (RuntimeException e) { reject(); }
+    }
+
+    private void finishPrompt() {
+        if (afterFocus == null || !isResumedNow() || !hasWindowFocus()) return;
+        Runnable once = afterFocus;
+        afterFocus = null;
+        once.run();
+    }
+
+    private void cancelPrompt() {
+        android.os.CancellationSignal signal = pending;
+        afterFocus = null;
+        pending = null;
+        if (signal != null) signal.cancel();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) finishPrompt();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        if (!creating && busy) reject();
+    }
+
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if ((event.getFlags() & (android.view.MotionEvent.FLAG_WINDOW_IS_OBSCURED |
+                android.view.MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)) != 0) {
+            reject();
+            return true;
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     private void complete(String key, boolean block) {
@@ -183,7 +293,7 @@ public class NostrActivity extends BaseActivity {
             synchronized (session) {
                 if (isFinishing() || isDestroyed() || !isResumedNow() || !hasWindowFocus()
                         || session != repo.session() || epoch != session.epoch() || repo.vault() == null
-                        || SystemClock.elapsedRealtime() >= deadline) throw new SecurityException();
+                        || !kid.equals(session.keyring().id) || SystemClock.elapsedRealtime() >= deadline) throw new SecurityException();
                 if (creating) {
                     app.solcrypt.core.MapOp op = Nostr.create(session);
                     repo.commit(Collections.singletonList(op));
@@ -217,6 +327,7 @@ public class NostrActivity extends BaseActivity {
                     reject();
                     return;
                 }
+                if (!repo.vault().nostrKeys().contains(key)) throw new SecurityException();
                 Intent out = new Intent().putExtra("id", id);
                 if ("sign_event".equals(method)) {
                     String signed = Nostr.sign(session, key, raw, System.currentTimeMillis()/1000, clear);
@@ -239,6 +350,7 @@ public class NostrActivity extends BaseActivity {
     }
 
     private void reject() {
+        cancelPrompt();
         if (!isFinishing() && !isDestroyed()) {
             setResult(RESULT_OK, new Intent().putExtra("rejected", true).putExtra("id", id));
             finish();
@@ -253,5 +365,5 @@ public class NostrActivity extends BaseActivity {
     @Override boolean touchOnResume() { return creating; }
     @Override void backToMain() { reject(); }
     @Override public void onBackPressed() { reject(); }
-    @Override protected void onDestroy() { timer.removeCallbacksAndMessages(null); super.onDestroy(); }
+    @Override protected void onDestroy() { cancelPrompt(); timer.removeCallbacksAndMessages(null); super.onDestroy(); }
 }

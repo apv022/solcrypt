@@ -32,11 +32,11 @@ public class Client extends android.app.Activity {
             if (!key.matches("[0-9a-f]{64}") || !"app.solcrypt".equals(data.getStringExtra("package"))) throw new AssertionError();
         } else if (step>=5) {
             String sig=data.getStringExtra("result");
-            if (!sig.matches("[0-9a-f]{128}") || !data.getStringExtra("event").contains(sig)) throw new AssertionError();
+            if (!data.getStringExtra("event").contains(key) || !sig.matches("[0-9a-f]{128}") || !data.getStringExtra("event").contains(sig)) throw new AssertionError();
             if (!data.getStringExtra("event").contains("\"kind\":"+(step==5 ? 1 : 0))) throw new AssertionError();
             if (step==5) {step++; request(); return;}
             TextView t=new TextView(this);t.setText("NIP55 passed");setContentView(t);return;
-        } else if (!data.getBooleanExtra("rejected",false) || data.hasExtra("result")) throw new AssertionError();
+        } else if (!data.getBooleanExtra("rejected",false) || data.hasExtra("result") || data.hasExtra("event")) throw new AssertionError();
         step++;
         request();
     }
