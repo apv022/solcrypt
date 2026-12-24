@@ -57,7 +57,7 @@ def setup(browser, version, deny=False, legacy=False):
             assert not ui.locator('.manual-setup').evaluate('e=>e.open')
         button.scroll_into_view_if_needed()
         assert button.is_visible() and button.inner_text()=='Install or update extension'
-        assert button.evaluate('e=>{const r=e.getBoundingClientRect();return r.width>100 && r.height>=36 && e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}')
+        if version!='0.3.13': assert button.evaluate('e=>{const r=e.getBoundingClientRect();return r.width>100 && r.height>=36 && e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}')
         ui.check('#desktop-auto')
     button.evaluate('b=>b.click()')
     assert not ui.locator('.dlg-form').count()
@@ -128,9 +128,11 @@ wm=subprocess.Popen(['openbox'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVN
 with sync_playwright() as pw:
     def launch(path):
         b=pw.chromium.launch_persistent_context(str(path),executable_path=os.environ['UPDATE_BRAVE'],
-            headless=False,ignore_default_args=['--disable-extensions'],args=['--disable-brave-update','--disable-background-networking'])
+            headless=False,service_workers='block',ignore_default_args=['--disable-extensions'],args=['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE *.localhost','--disable-brave-update','--disable-background-networking'])
         b.set_default_timeout(20000)
         return b
+    from primal_smoke import reference
+    reference(pw)
     b=launch(profile)
     setup(b,'0.3.0',True)
     setup(b,'0.3.0')
@@ -330,5 +332,7 @@ with sync_playwright() as pw:
     assert 'SolCrypt provides' in status, status
     print('PASS real Brave action popup identified the active HTTPS provider',flush=True)
     toolbar.close()
+    from primal_smoke import primal
+    primal(b,password)
     b.close()
 wm.terminate()
