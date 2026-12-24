@@ -216,6 +216,20 @@ time.sleep(3)
 assert find('offlinefixture')['package']=='com.vitorpamplona.amethyst'
 print('PASS Amethyst offline profile edit, kind 0 review and local readback')
 
+# Enter Amethyst's own composer with a dummy share. The disposable UID is
+# still firewalled for both IP families by run.sh. No public publication.
+shell('am','start','-W','-a','android.intent.action.SEND','-t','text/plain','--es','android.intent.extra.TEXT','OfflineSolCryptNote','-n','com.vitorpamplona.amethyst/.ui.MainActivity')
+find('OfflineSolCryptNote',10)
+shell('input','keyevent',111)
+click('^Post$|^Publish$')
+find('Sign one public text note',10)
+find('android:com.vitorpamplona.amethyst:')
+scroll('OfflineSolCryptNote')
+approve()
+time.sleep(2)
+assert any(n['package']=='com.vitorpamplona.amethyst' for n in ui())
+print('PASS Amethyst offline post composer and kind 1 approval handoff',flush=True)
+
 # Keep the external app's asynchronous dialogs out of subsequent lock tests.
 shell('am','force-stop','com.vitorpamplona.amethyst')
 def attempt(mode):

@@ -348,3 +348,4 @@ with the installed signed app, retaining separate entry paths for vault and upda
 - Compare Amber db6bce79 intent permission lookup and expiry. Keep client and key scopes exact. Never bypass fresh authentication, preapprove a permissions extra, or change vault format.
 - Exercise temporary operation denials and preferred identities on both platforms. Check kind 7, 1111 and 30023 validation without extending NIP-46. Retain explicit authentication for each decision.
 - Verify physical GrapheneOS fingerprint enrollment and real relay publication separately. No public uploads, payment authority, background approvals or message decryption in this pass.
+- Check the installed Amethyst share composer with firewall active. Repeat static production Primal login with scoped controls in the disposable Brave runner.
