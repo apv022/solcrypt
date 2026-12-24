@@ -30,7 +30,7 @@ public class NostrActivity extends BaseActivity {
     private long epoch, deadline;
     private EditText password;
     private boolean busy;
-    private String scope, socialTitle;
+    private String scope, socialTitle, pinned;
     private long choiceGeneration;
     private android.widget.CheckBox prefer;
     private LinearLayout passwordActions, biometricActions;
@@ -116,7 +116,7 @@ public class NostrActivity extends BaseActivity {
                         event = Nostr.parse(raw, current, System.currentTimeMillis()/1000, followup);
                         previous.clear();
                     } catch (IllegalArgumentException rejected) {
-                        android.widget.Toast.makeText(this, "Request denied. For uploads use a file-specific Blossom authorization or paste an HTTPS image URL.", android.widget.Toast.LENGTH_LONG).show();
+                        android.widget.Toast.makeText(this, "Unsupported or invalid event. Check the event kind, account and tags. For uploads you can paste an HTTPS image URL.", android.widget.Toast.LENGTH_LONG).show();
                         throw rejected;
                     }
                 }
@@ -129,7 +129,8 @@ public class NostrActivity extends BaseActivity {
                 }
                 if (sign) {
                     long kind = (Long) event.get("kind");
-                    socialTitle = kind == 7 ? "Publish a reaction" : kind == 1111 ? "Publish a public comment"
+                    socialTitle = kind == 3 ? "Replace your public follow list" : kind == 6 ? "Repost a signed public note"
+                            : kind == 10002 ? "Replace your public relay list" : kind == 7 ? "Publish a reaction" : kind == 1111 ? "Publish a public comment"
                             : kind == 30023 ? "Publish or replace a public article" : null;
                 }
                 upload = sign && Long.valueOf(24242).equals(event.get("kind"));
@@ -147,7 +148,23 @@ public class NostrActivity extends BaseActivity {
                 }
                 if (sign) {
                     line(col, "Kind " + event.get("kind") + " · created_at " + event.get("created_at"));
-                    if (upload) {
+                    long publicKind = (Long) event.get("kind");
+                    if (publicKind == 3 || publicKind == 10002) {
+                        boolean follows = publicKind == 3;
+                        int count = 0;
+                        for (Object t : Json.arr(event.get("tags"))) if (!"client".equals(Json.arr(t).get(0))) count++;
+                        String list = follows ? "follows" : "relays";
+                        line(col, count == 0 ? "Empty list. This removes all public " + list + "." :
+                                count + " " + list + ". Omitted entries will be removed.");
+                        line(col, follows ? "Names are unverified." : "Read and write describe usage. Unmarked relays mean both. No connection is made.");
+                        for (Object t : Json.arr(event.get("tags"))) line(col, Json.write(t));
+                        line(col, "Content " + Json.write(event.get("content")));
+                    } else if (publicKind == 6) {
+                        Map<String,Object> note = Json.obj(Json.parse((String)event.get("content")));
+                        line(col, "Original author " + note.get("pubkey"));
+                        line(col, Json.write(note.get("content")));
+                        line(col, "Original signed event " + event.get("content"));
+                    } else if (upload) {
                         Map<String,String> f = Nostr.uploadFields(Json.arr(event.get("tags")));
                         line(col, "media".equals(f.get("t")) ? "Media upload with server processing" : "Upload original file");
                         line(col, f.containsKey("server") ? "Server restriction: " + f.get("server") :
@@ -169,7 +186,7 @@ public class NostrActivity extends BaseActivity {
                     } else {
                         line(col, Json.write(event.get("content")));
                     }
-                    if (!upload) line(col, "Tags " + Json.write(event.get("tags")));
+                    if (!upload && publicKind != 3 && publicKind != 10002) line(col, "Tags " + Json.write(event.get("tags")));
                     Button show = Ui.flat(this, "Show raw event");
                     android.widget.TextView details = Ui.text(this, raw, 16, R.color.text);
                     details.setVisibility(View.GONE);
@@ -203,7 +220,7 @@ public class NostrActivity extends BaseActivity {
                         : "Password approval. To enable fingerprints, open SolCrypt → Identities → Nostr identity → Enable biometric approvals.", 16, R.color.text);
                 col.addView(authHint, Ui.matchWrap(this, 14));
                 prefer = new android.widget.CheckBox(this);
-                prefer.setText("Prefer the selected identity for this app and operation for 10 minutes or until lock. Always confirm.");
+                prefer.setText("Use only the selected identity for this app and operation for 10 minutes or until lock. Always confirm.");
                 prefer.setTextColor(getColor(R.color.text));
                 prefer.setSaveEnabled(false);
                 prefer.setFilterTouchesWhenObscured(true);
@@ -212,9 +229,14 @@ public class NostrActivity extends BaseActivity {
                 passwordActions = Ui.column(this);
                 passwordActions.addView(password, Ui.matchWrap(this, 10));
                 java.util.List<String> ordered = repo.vault().nostrKeys();
-                if (rule != null && ordered.remove(rule.preferred)) {
-                    ordered.add(0, rule.preferred);
-                    line(col, "Preferred identity first. Review and confirm again.");
+                if (rule != null) {
+                    pinned = rule.preferred;
+                    if (!ordered.contains(pinned) || sign && !pinned.equals(current)) {
+                        android.widget.Toast.makeText(this, "Identity mismatch. Reset the pin in Settings → Nostr.", android.widget.Toast.LENGTH_LONG).show();
+                        throw new SecurityException();
+                    }
+                    ordered = Collections.singletonList(pinned);
+                    line(col, "Pinned identity. Review and confirm again.");
                 }
                 for (String hex : ordered) {
                     if (sign && !hex.equals(current)) continue;
@@ -421,7 +443,7 @@ public class NostrActivity extends BaseActivity {
                     reject();
                     return;
                 }
-                if (!repo.vault().nostrKeys().contains(key)) throw new SecurityException();
+                if (pinned != null && !pinned.equals(key) || !repo.vault().nostrKeys().contains(key)) throw new SecurityException();
                 Intent out = new Intent().putExtra("id", id);
                 if ("sign_event".equals(method)) {
                     String signed = Nostr.sign(session, key, raw, System.currentTimeMillis()/1000, clear);

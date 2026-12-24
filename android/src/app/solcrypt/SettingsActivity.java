@@ -160,7 +160,7 @@ public class SettingsActivity extends BaseActivity {
         final app.solcrypt.core.Session current = repo.session();
         for (app.solcrypt.core.SignerChoices.Choice rule : current.choices.all(android.os.SystemClock.elapsedRealtime())) {
             nostr.addView(Ui.text(this, rule.client + "\n" + rule.operation + "\n" +
-                    (rule.denied() ? "Temporarily denied" : "Confirm each time · preferred " + rule.preferred)
+                    (rule.denied() ? "Temporarily denied" : "Confirm each time · pinned " + rule.preferred)
                     + "\nExpires on lock or in " + Math.max(1, (rule.until - android.os.SystemClock.elapsedRealtime() + 59999)/60000) + " min", 16, R.color.text), Ui.matchWrap(this, 16));
             Button reset = Ui.flat(this, "Reset to ask");
             reset.setFilterTouchesWhenObscured(true);

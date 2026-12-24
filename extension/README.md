@@ -170,8 +170,10 @@ Unlock the local SolCrypt vault, open the HTTPS site in a regular browser
 window and select browser extension login. Check the exact origin in the
 SolCrypt window, choose your public identity, enter your vault password
 there and press **Approve once**. Never enter it on the site. Closing the
-window denies the request. Review a public key, profile (0), note (1), reaction (7), event comment
-(1111) or article (30023). Choosing a preferred key never skips confirmation.
+window denies the request. Review a public key, profile (0), note (1), follow list (3),
+signed note repost (6), reaction (7), event comment (1111), public relay list
+(10002) or article (30023). Pinning an identity restricts the operation to
+that key and still requires confirmation.
 Denying an operation for ten minutes covers every identity for that origin
 and operation or kind. Open **Settings → Nostr → Review → Reset to ask**
 to remove a choice. Locking the vault clears these temporary choices. Each decision expires within a minute. Sites may

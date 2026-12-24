@@ -78,6 +78,31 @@ final class NostrTest {
             T.check(signed.contains(pub), "signed");
             T.check(!signed.equals(Nostr.sign(s, pub, note, 1000)), "fresh signing randomness");
             T.throwsA(IllegalArgumentException.class, () -> Nostr.backup(s, pub, "🌿🌿🌿🌿🌿🌿"), "short Unicode passphrase");
+            String relay = "wss://relay.example.org";
+            String noteId = (String)Json.obj(Json.parse(signed)).get("id");
+            List<List<String>> targets = Arrays.asList(Arrays.asList("p",pub),Arrays.asList("e",noteId,relay,pub),Arrays.asList("k","1"));
+            for (int kind : new int[]{3,6,10002}) {
+                Object entries = kind==3 ? Arrays.asList(Arrays.asList("p",pub,"","Alias")) :
+                        kind==6 ? targets : Arrays.asList(Arrays.asList("r",relay,"write"));
+                String bodyText = kind==3 ? "{}" : kind==6 ? signed : "";
+                String request = Json.write(Json.map("kind",kind,"created_at",1000,"content",bodyText,"tags",entries));
+                Map<String,Object> result = Json.obj(Json.parse(Nostr.sign(s,pub,request,1000)));
+                T.check(Long.valueOf(kind).equals(result.get("kind")) && bodyText.equals(result.get("content")), "public list or repost");
+                String invalid = request.replace("Alias","bad\\nlabel").replace("wss://","https://");
+                T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(invalid,pub,1000), "invalid tag");
+            }
+            for (String tampered : Arrays.asList(signed.replace("#test","changed"),signed.replace((String)Json.obj(Json.parse(signed)).get("sig"),String.join("",Collections.nCopies(128,"0"))))) {
+                String invalid = Json.write(Json.map("kind",6,"created_at",1000,"content",tampered,"tags",targets));
+                T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(invalid,pub,1000), "invalid original");
+            }
+            for (int kind : new int[]{3,10002}) {
+                String empty = Json.write(Json.map("kind",kind,"created_at",1000,"content","","tags",Collections.emptyList()));
+                if (kind==3) Nostr.parse(empty,pub,1000);
+                else T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(empty,pub,1000), "empty relays");
+                List<String> ref = kind==3 ? Arrays.asList("p",pub) : Arrays.asList("r",relay);
+                String duplicate = Json.write(Json.map("kind",kind,"created_at",1000,"content","","tags",Arrays.asList(ref,ref)));
+                T.throwsA(IllegalArgumentException.class, () -> Nostr.parse(duplicate,pub,1000), "duplicate");
+            }
             for (int kind : new int[]{7,1111,30023}) {
                 List<List<String>> refs = kind == 7 ? Arrays.asList(Arrays.asList("e",pub), Arrays.asList("p",pub))
                     : kind == 1111 ? Arrays.asList(Arrays.asList("e",pub), Arrays.asList("E",pub), Arrays.asList("k","1"), Arrays.asList("K","1"))

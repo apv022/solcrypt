@@ -80,19 +80,39 @@ func fields(raw string, allowed ...string) bool {
 func parseNote(raw string, now time.Time) (note, error) {
 	var n note
 	if !fields(raw, "kind", "created_at", "tags", "content", "pubkey") || json.Unmarshal([]byte(raw), &n) != nil ||
-		n.Kind != 1 && n.Kind != 0 && n.Kind != 7 && n.Kind != 1111 && n.Kind != 30023 || n.Created < now.Unix()-300 || n.Created > now.Unix()+30 || n.Tags == nil || len(n.Tags) > 32 ||
-		n.Content == "" || len(n.Content) > 4096 || !visible(n.Content) || n.Pub != "" && keyName(n.Pub) == "" {
+		n.Kind != 3 && n.Kind != 6 && n.Kind != 10002 && n.Kind != 1 && n.Kind != 0 && n.Kind != 7 && n.Kind != 1111 && n.Kind != 30023 || n.Created < now.Unix()-300 || n.Created > now.Unix()+30 || n.Tags == nil || len(n.Tags) > 32 && (n.Kind != 3 || len(n.Tags) > 128) ||
+		n.Kind != 3 && n.Kind != 10002 && n.Content == "" || len(n.Content) > 4096 || !visible(n.Content) || n.Pub != "" && keyName(n.Pub) == "" {
 		return note{}, denied
+	}
+	if n.Kind == 3 || n.Kind == 10002 {
+		// Require explicit content and reject JSON nulls even in optional empty slots.
+		var exact struct {
+			Content *string
+			Tags    [][]*string
+		}
+		if json.Unmarshal([]byte(raw), &exact) != nil || exact.Content == nil || !publicListOK(n) {
+			return note{}, denied
+		}
+		for _, t := range exact.Tags {
+			for _, v := range t {
+				if v == nil {
+					return note{}, denied
+				}
+			}
+		}
 	}
 	for _, tag := range n.Tags {
 		if len(tag) == 0 || len(tag) > 8 || tag[0] == "" {
 			return note{}, denied
 		}
 		for _, s := range tag {
-			if s == "" || len(s) > 512 || !visible(s) {
+			if n.Kind != 3 && s == "" || len(s) > 512 || !visible(s) {
 				return note{}, denied
 			}
 		}
+	}
+	if n.Kind == 6 && !repostOK(n) {
+		return note{}, denied
 	}
 	if n.Kind == 7 || n.Kind == 1111 || n.Kind == 30023 {
 		refs := map[string]int{}
@@ -159,6 +179,7 @@ type request struct {
 	answer                chan any
 	resolved              bool
 	popup                 bool
+	pinned                string
 	ctx                   context.Context
 }
 
@@ -292,6 +313,20 @@ func (a *App) enqueue(ctx context.Context, client, method, id, raw string, popup
 		if rule.Muted {
 			return nil, sol.Errorf("forbidden", "nostr_muted")
 		}
+		if rule.Preferred != "" {
+			p.pinned = rule.Preferred
+			found := false
+			for _, key := range keys {
+				if key.Hex == p.pinned {
+					keys = []identity{key}
+					found = true
+					break
+				}
+			}
+			if !found || p.Event != nil && p.Event.Pub != "" && p.Event.Pub != p.pinned {
+				return nil, sol.Errorf("forbidden", "nostr_pin")
+			}
+		}
 		if len(keys) == 0 {
 			return nil, sol.Errorf("forbidden", "nostr_no_identity")
 		}
@@ -343,6 +378,9 @@ func (a *App) approve(ctx context.Context, st *vault.State, vk []byte, in ownerI
 	defer a.mu.Unlock()
 	p := a.signer.pending
 	if a.st != st || p == nil || p.popup != in.popup || p.resolved || p.ctx.Err() != nil || in.Token != p.Token || !a.now().Before(p.until) || st.SignerRecord(blockName(p.Client)) != "" || ctx.Err() != nil {
+		return nil, denied
+	}
+	if p.pinned != "" && p.pinned != in.Key {
 		return nil, denied
 	}
 	k, err := readKey(st, vk, in.Key)

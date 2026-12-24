@@ -184,7 +184,7 @@ with sync_playwright() as pw:
     manager.wait_for_timeout(1500)
     verify(b,'0.3.13')
     print('PASS Brave Settings update and browser reload',flush=True)
-    from nip07_fixture import prompts
+    from nip07_fixture import prompts, public_actions
     fixture=b.new_page()
     fixture.route('https://signer.example.org/**',lambda route: route.fulfill(content_type='text/html',body='<title>Local fixture</title>'))
     fixture.goto('https://signer.example.org/login')
@@ -209,7 +209,7 @@ with sync_playwright() as pw:
     connected.close()
     assert registration.read_bytes()==original
     fixture.reload()
-    prompts(b,fixture,password)
+    original_note=prompts(b,fixture,password)
     print('PASS side-by-side signed helper with original registration preserved',flush=True)
     # A replacement document at the very same URL must lose the request.
     fixture.bring_to_front()
@@ -247,6 +247,7 @@ with sync_playwright() as pw:
     subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.unlock','--args','-','--json'],
         input=json.dumps(dict(password=password)).encode(),check=True,stdout=subprocess.DEVNULL)
     print('PASS Brave locked diagnostic with generic site refusal',flush=True)
+    public_actions(b,fixture,password,original_note)
     def probe():
         expression="""(async()=>{
           const [tab]=await chrome.tabs.query({url:'https://signer.example.org/login'});

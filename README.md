@@ -144,11 +144,20 @@ enabled, tap **Approve once with biometrics** after review. Password entry
 stays hidden until you select **Use password or block app** or authentication
 is unavailable. A locked vault rejects the request. Unlock and retry.
 
-The Android signer and extension can remember a preferred identity or deny
+The Android signer and extension can pin one identity or deny
 one operation for ten minutes or until lock. Denials apply to all identities
 for that app or site and event kind. Reset choices under **Settings → Nostr**
 on Android or **Settings → Nostr → Review** on desktop. Each signature still
-requires your review and authentication. Login grants no extra permissions.
+requires your review and authentication. A pin restricts that operation to that identity. Login grants no extra permissions.
+
+You can review replacement follow lists, public relay lists and reposts of
+signed text notes. Check the entire list before approving. Omitted entries
+will disappear, and an empty follow list unfollows everyone. Follow lists
+support up to 128 tags and empty or `{}` content. Relay lists require at least
+one secure WebSocket URL and support up to 32 tags. Relay metadata gives no
+relay permission. Reposts need a relay hint and the signed original.
+Older lists with relay maps, generic reposts, private messages, payments
+and background signing remain unsupported.
 
 ## Browser extension
 

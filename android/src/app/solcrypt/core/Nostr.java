@@ -232,6 +232,75 @@ public final class Nostr {
         return fields;
     }
 
+    private static final java.util.regex.Pattern RELAY = java.util.regex.Pattern.compile(
+        "^wss://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,63}(/[a-zA-Z0-9._~/-]*)?$");
+
+    private static void publicList(List<Object> tags, boolean follows) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Object tag : tags) {
+            List<Object> t = Json.arr(tag);
+            require(t.size() >= 2 && seen.add((String)t.get(1)));
+            if (t.equals(Arrays.asList("client","Amethyst"))) continue;
+            String value = (String)t.get(1);
+            if (follows) {
+                require("p".equals(t.get(0)) && t.size() <= 4 && value.matches("[a-f0-9]{64}"));
+                if (t.size() > 2 && !"".equals(t.get(2))) require(RELAY.matcher((String)t.get(2)).matches());
+                if (t.size() == 4) {
+                    String alias = (String)t.get(3);
+                    require(alias.getBytes(StandardCharsets.UTF_8).length <= 128 && !alias.contains("\n"));
+                }
+            } else {
+                require("r".equals(t.get(0)) && t.size() <= 3 && RELAY.matcher(value).matches());
+                if (t.size() == 3) require(Arrays.asList("read","write").contains(t.get(2)));
+            }
+        }
+        require(follows || seen.size() > (seen.contains("Amethyst") ? 1 : 0));
+    }
+
+    // Verify the original before attribution. Never recursively parse a repost.
+    private static void repost(List<Object> tags, String raw, long created) throws GeneralSecurityException {
+        Map<String,Object> post = Json.obj(Json.parse(raw,true));
+        require(post != null && post.size()==7 && Long.valueOf(1).equals(post.get("kind")));
+        String pub = Json.str(post,"pubkey",""), sig = Json.str(post,"sig","");
+        require(pub.matches("[a-f0-9]{64}") && sig.matches("[a-f0-9]{128}"));
+        require(post.get("created_at") instanceof Long && (Long)post.get("created_at") > 0 && (Long)post.get("created_at") <= created+30);
+        visible(post.get("content"),4096);
+        List<Object> inner = Json.arr(post.get("tags"));
+        require(inner != null && inner.size() <= 32);
+        for (Object tag : inner) {
+            List<Object> t = Json.arr(tag);
+            require(t != null && !t.isEmpty() && t.size() <= 8 && !"-".equals(t.get(0)));
+            for (Object field : t) visible(field,512);
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Object tag : tags) {
+            List<Object> t = Json.arr(tag);
+            require(t.size() >= 2 && seen.add((String)t.get(0)));
+            switch ((String)t.get(0)) {
+                case "p":
+                    require(t.size() <= 3 && pub.equals(t.get(1)));
+                    if (t.size()==3) require(RELAY.matcher((String)t.get(2)).matches());
+                    break;
+                case "e":
+                    require(t.size() >= 3 && t.size() <= 4 && t.get(1).equals(post.get("id")) && RELAY.matcher((String)t.get(2)).matches());
+                    if (t.size()==4) require(pub.equals(t.get(3)));
+                    break;
+                case "k": require(t.equals(Arrays.asList("k","1"))); break;
+                case "client": require(t.equals(Arrays.asList("client","Amethyst"))); break;
+                default: require(false);
+            }
+        }
+        require(seen.contains("p") && seen.contains("e"));
+        byte[] id = digest(post,pub);
+        require(Crypto.hex(id).equals(post.get("id")));
+        ECPublicKeyParameters key = BIP340Signer.decodePublicKey(Crypto.unhex(pub));
+        require(key != null);
+        BIP340Signer verifier = new BIP340Signer();
+        verifier.init(false,key);
+        verifier.update(id,0,id.length);
+        require(verifier.verifySignature(Crypto.unhex(sig)));
+    }
+
     /** Validate before preview and again immediately before signing. */
     public static Map<String,Object> parse(String raw, String hex, long now) throws GeneralSecurityException {
         return parse(raw, hex, now, false);
@@ -242,20 +311,25 @@ public final class Nostr {
         Map<String,Object> event = Json.obj(Json.parse(raw, true));
         boolean emptyList = profileFollowup && event != null && Long.valueOf(10011).equals(event.get("kind"));
         boolean upload = event != null && Long.valueOf(24242).equals(event.get("kind"));
+        boolean follows = event != null && Long.valueOf(3).equals(event.get("kind"));
+        boolean relays = event != null && Long.valueOf(10002).equals(event.get("kind"));
+        boolean repost = event != null && Long.valueOf(6).equals(event.get("kind"));
         boolean social = event != null && Arrays.asList(7L,1111L,30023L).contains(event.get("kind"));
-        require(event != null && (social || upload || emptyList || Long.valueOf(0).equals(event.get("kind")) || Long.valueOf(1).equals(event.get("kind"))) && event.get("created_at") instanceof Long);
+        require(event != null && (follows || relays || repost || social || upload || emptyList || Long.valueOf(0).equals(event.get("kind")) || Long.valueOf(1).equals(event.get("kind"))) && event.get("created_at") instanceof Long);
         long created = (Long) event.get("created_at");
         require(created >= now - 300 && created <= now + 30);
-        if (emptyList) require("".equals(event.get("content")));
+        if (emptyList || relays || follows) require("".equals(event.get("content")) || follows && "{}".equals(event.get("content")));
         else visible(event.get("content"), 4096);
         List<Object> tags = Json.arr(event.get("tags"));
-        require(tags != null && tags.size() <= 32);
+        require(tags != null && tags.size() <= (follows ? 128 : 32));
         if (emptyList) require(tags.isEmpty() || tags.equals(java.util.Collections.singletonList(Arrays.asList("client", "Amethyst"))));
         for (Object tag : tags) {
             List<Object> parts = Json.arr(tag);
             require(parts != null && !parts.isEmpty() && parts.size() <= 8);
-            for (Object part : parts) visible(part, 512);
+            for (Object part : parts) if (!follows || !"".equals(part)) visible(part, 512);
         }
+        if (follows || relays) publicList(tags, follows);
+        if (repost) repost(tags, (String)event.get("content"),created);
         if (social) {
             List<String> names = new java.util.ArrayList<>();
             for (Object tag : tags) {

@@ -8,15 +8,30 @@ port.onMessage.addListener(({ client, method, event, keys, preferred }) => {
   const profile = event?.kind === 0;
   el('operation').textContent = !event ? 'Share your public key?' : ({
     0:'Replace your public profile?', 1:'Sign a public note?', 7:'Publish a reaction?',
+    3:'Replace your public follow list?', 6:'Repost a signed public note?',
+    10002:'Replace your public relay list?',
     1111:'Publish a public comment?', 30023:'Publish or replace a public article?',
   })[event.kind] || 'Unsupported request';
   el('origin').textContent = client;
   el('method').textContent = method + (event ? ' · kind ' + event.kind : '') + ' · one request only';
   el('warning').textContent = profile ? 'Omitted fields may disappear. Links, NIP-05 and Lightning addresses are unverified. No payment is authorized.' :
     'Deny unexpected requests, even from familiar sites.';
+  if (preferred) el('method').textContent += ' · pinned identity';
+  if (event?.kind === 3 || event?.kind === 10002) {
+    const follows = event.kind === 3;
+    const count = event.tags.filter(t => t[0] === (follows ? 'p' : 'r')).length;
+    const list = follows ? 'follows' : 'relays';
+    el('warning').textContent = (count ? count + ' ' + list + '. Omitted entries will be removed.' :
+      'Empty list. This removes all public ' + list + '.') +
+      (follows ? ' Names are unverified.' : ' Read and write describe your usage. Unmarked relays mean both. No connection is made.');
+  }
+  if (event?.kind === 6) {
+    const note = JSON.parse(event.content);
+    el('warning').textContent = 'Republish this signed note by ' + note.pubkey + '?';
+  }
   if (event) {
     el('event').hidden = false;
-    el('event').textContent = (profile ? JSON.stringify(JSON.parse(event.content), null, 2) + '\n\n' : '') + JSON.stringify(event, null, 2);
+    el('event').textContent = (profile || event.kind === 6 ? JSON.stringify(JSON.parse(event.content), null, 2) + '\n\n' : '') + JSON.stringify(event, null, 2);
   }
   for (const key of keys) {
     const label = document.createElement('label'), radio = document.createElement('input');
