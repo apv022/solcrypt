@@ -575,7 +575,7 @@ lock wipes opened messages and half-finished approvals. An approval drawn before
 - *"No pairing material is persisted."* A pairing is now kept in `files/websites.json`, encrypted under the vault
   key, so signing in isn't needed after every restart. It never enters the synced vault or a backup.
 - *"Invalidate pending work at lock."* Still so for anything opened or approved. An unread request stays.
-- *"No message crypto API", "DM decryption"* refused. Orders only, as above. NIP-07 and NIP-55 still refuse.
+- *"No message crypto API", "DM decryption"* refused. Orders only, as above. NIP-55 still refuses. NIP-07 does the same as here since v0.3.17.
 - *NIP-46 signs kinds 0 and 1 only, for ten minutes, on one relay.* Still so on the desktop.
 - Android had no service running outside a screen. It now has this one, only while a website is connected.
 
@@ -684,8 +684,8 @@ accepts a verified approval or denial for that ticket and device. The
 general owner action stays off the native host. A fixed extension page binds
 its port to the new tab and window, displays the validated operation and
 candidate identities, and sends a decision only on explicit user interaction.
-Close, timeout, navigation and port loss discard results. Cooldowns are kept
-in browser session storage. Neither website messages nor generic extension
+Close, timeout, navigation and port loss discard results. Limits are kept
+in browser session storage (see Several requests in a row). Neither website messages nor generic extension
 RPC may select the privileged decision action. Legacy clients can still use
 the original blocking request with manual review.
 
@@ -789,7 +789,9 @@ before prompting or using a remembered permission. Amber distinguishes app,
 account, method and signing kind. Primal races public login against three
 seconds while the Nostr queue has a separate eight-second timer.
 
-Coalesce concurrent public reads only while unsettled. A separate explicit
+Coalesce concurrent public reads only while unsettled. The rest of this
+paragraph is what extensions before v0.3.17 do. Newer ones use the permission
+in Several requests in a row. A separate explicit
 button authorizes up to six more disclosures of one identity within one minute.
 An in-memory extension receipt binds the active tab, HTTPS origin and document.
 The unlocked daemon checks the receipt, origin, identity, expiry, block, pin,
@@ -820,8 +822,72 @@ before decrypting. The optional NIP-07 and NIP-55 decrypt interfaces give
 the signer a peer and ciphertext without that signature. In this threat
 model the caller is untrusted. Alby's host-level NOSTR_DECRYPT permission
 and Amber's encryption-grant lookup cannot supply that missing proof.
-Keep these methods unavailable. Do not expose encryption as half a messaging
+Keep these methods unavailable, except for order messages, which the daemon
+opens itself (Several requests in a row). Do not expose encryption as half a messaging
 workflow or silently fall back to deprecated NIP-04.
+
+### Several requests in a row (NIP-07, version 2)
+
+December 24, 2026. Replaces the cooldown of the browser signing window (one request every 2.5 seconds and eight a
+minute for each website) and the six-in-a-minute repeats of the login key. The reason: a website's one action is often several requests.
+Freeman Market asks who is signed in right before every signature, so v0.3.16 answered *Mark sold* with "cooldown". It
+also refused the listing itself, because the desktop knew notes and nothing a shop signs. The phone has known those
+since v0.3.16.
+
+**The line** (`extension/lib/signer.js`). Requests wait and each gets its own question, one at a time, in the same window
+while they follow each other. The same request twice from one page is one question with one answer. A request belongs
+to one document in one tab: leaving the page, closing the tab or changing the origin ends it, and an answer goes to that
+document only. Only the tab in front is served. One no ends everything that page has waiting.
+
+| Limit | |
+| --- | --- |
+| Waiting, for one page | 16, for 150 seconds at most |
+| A question | 60 seconds, then it counts as a no |
+| Windows, for one website | 40 a minute |
+| Noes with no yes between them | 3 in two minutes, then the website has to wait them out |
+| After a no | 1.5 seconds before the next question |
+| Requests that need no question | 30 at once, then 2 a second. Slowed down, not refused |
+
+These live in the extension and only save the person from being pestered. What may be signed is decided by the daemon.
+
+**What the daemon decides** (`nostr_browser.go`). `solcrypt.nostr_request` with `v: 2` answers at once or returns the one
+pending ticket, with the operation in plain words (`Review`) for a shop's kinds. `nostr_market.go` is
+`android/src/app/solcrypt/core/Market.java` in Go. `testdata/market.json` holds 117 requests with what Java makes of each, and
+both sides are tested against it, so a change to one without the other fails. New for the desktop: 30402, 5, 20402,
+24242, 31555, 1984, and private messages about orders (NIP-44 inside NIP-59). Everything else is refused without a window.
+
+**What can be remembered.** Three things, each for one website and one identity, in the daemon's memory only:
+
+| Permission | How it's given | How long | What it does |
+| --- | --- | --- | --- |
+| `share public key` | **Share and remember** instead of **Share once** | 8 hours | The website may read the same public key again |
+| `read order messages` | A box in the question about an order message | 1 hour | It may open messages that are part of an order to that identity. No others |
+| Identity pin | A box in the question about a signature | 10 minutes | Only that identity is offered. It still asks every time |
+
+Each ends sooner when the vault locks, the website is blocked, SolCrypt restarts, or with **Settings → Nostr → Review → Reset
+to ask**. Requests from a website never put off the automatic lock. Nothing that gets published is ever signed without a
+question. Sending an order message is one approval for its three parts: the text for the recipient, its signed envelope
+and the sender's own copy, once each, within ten minutes.
+
+The proof of a managed installation covers which of these was chosen (`once`, `pin`, `share` or `read`), so a decision can't be turned into
+a wider one on the way. Private messages work only for a website that was allowed to remember the public key. Without that rule it
+could find out whose vault this is by trying keys.
+
+The earlier objection to message methods stands: a page can hand over any ciphertext. So the daemon opens the message
+itself, checks who signed the envelope, and gives it to the page only if it's about an order. The page is told
+"not an order" for everything else. What it can learn from that is whether a message somebody sent to this identity is about an order.
+
+**Words for the page.** `denied`, `expired`, `unsupported`, `not_an_order`, `busy`, `away`, `unavailable`. That the vault is
+locked, or that this identity isn't in it, is only ever `unavailable`. The toolbar button says the real reason.
+
+**Mixed versions.** The extension and the app update separately. An older extension gets the older protocol and is refused what its window
+can't show. A newer extension on an older app signs in and signs notes. A Chromium that is started on a replaced
+extension folder keeps running the service worker it stored under the same address, with the new pages around it. So the
+packed manifest names its worker after the version (`internal/browserzip`), and it takes over at once.
+
+**Tests in a real browser**, all with throwaway identities and an own relay: `scripts/browser/market.mjs` (Freeman's page),
+`pages.mjs` (any website: many at once, twice the same, noes, leaving, locking, clicks that aren't a person's),
+`upgrade.mjs` (from the signed v0.3.16, and both mixed versions). `.github/workflows/browser-signing.yml` runs them.
 
 ### Unlocked foreground approvals
 

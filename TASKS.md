@@ -1,5 +1,33 @@
 # TASKS.md
 
+## Signing in the browser refused real shops (2026-12-24, fixed for v0.3.17)
+
+APV, on the laptop in Brave with the signed v0.3.16: signing in to Freeman Market worked, then *Mark sold* and *Take
+down* failed with "SolCrypt denied the request" and "Too many requests. Wait a minute and retry." The same worked on the
+Pixel. Two causes, both seen again in an installed Brave with the signed v0.3.16:
+
+1. Freeman asks for the public key right before every signature. The extension refused a website's second request within
+   2.5 seconds, and more than eight a minute.
+2. Slower than that, the listing itself was refused. The desktop only knew notes. Nobody had tried a shop on it.
+
+A website that asked twice at once also got no answer for the second one until its own timeout.
+
+- [x] Requests wait in line, one question each. Limits, what can be remembered and for how long, and what ends it:
+  design/DESIGN.md, Several requests in a row. No signature is ever remembered.
+- [x] The desktop knows what the phone knows. `testdata/market.json` holds the same 117 cases for Go and Java. No code of
+  the Android app changed, only its tests.
+- [x] Found on the way: after an update and a restart, Brave went on running the old background with the new pages. The
+  packed extension names its worker after the version now.
+- [x] In an installed Brave with made-up identities and pretend money (`scripts/browser/`, `browser-signing.yml`): sign in,
+  list, practice sale, counter sale, a no, Mark sold, Take down, lock and unlock, taking the permission back, block, many requests
+  at once, the same one three times, leaving the page, the update from the signed v0.3.16 and both mixed versions.
+- [ ] APV tries it on the laptop: update, then sign in, Mark sold and Take down on something of their own.
+- [ ] APV tries the Pixel once more with 0.3.17. Its code is the same as in 0.3.16.
+- [ ] Not tried by anyone: Chrome with Freeman (only the general Chrome tests ran), the standalone extension with a shop, Windows, macOS, and
+  an online order with a real buyer on public relays.
+- [ ] Shops that ask for something else (a stall and product, kinds 30017 and 30018, for example) are refused with "doesn’t sign
+  this kind of request". Add kinds in `Market.java` and `nostr_market.go` together, with cases in `testdata/market.json`.
+
 ## Website sign-in (2026-12-24, released in v0.3.16)
 
 For APV: "send an agent to add it to SolCrypt", so that Freeman Market can be used with the Nostr
@@ -18,8 +46,8 @@ the default branch releases to everyone. APV said "Release SolCrypt" on December
   "Confirm the payment came" and "Mark as sold / one less in stock" that follow a sale go with the approval of
   that sale's code. Not built.
 - [ ] Desktop: the bunker link still signs only profiles and notes, for ten minutes, with a password each time.
-  Listings there need `Market.java`'s checks written in Go and a review page for them, so it wasn't a small step.
-  Meanwhile a computer can show Freeman's QR code to a phone with SolCrypt.
+  `Market.java`'s checks are in Go since v0.3.17, but only the browser extension uses them. On a computer, use the
+  extension or show Freeman's QR code to a phone with SolCrypt.
 
 
 ## Security pass (2026-12-23, shipped in v0.3.6)

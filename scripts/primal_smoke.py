@@ -35,6 +35,7 @@ def primal(b):
     signal.alarm(0)
 
 def login(b):
+    import json
     site=b.new_page()
     site.add_init_script("if(!localStorage.loginType)localStorage.setItem('loginType','guest')")
     site.bring_to_front()
@@ -66,7 +67,7 @@ def login(b):
     page.locator('input[type=radio]').first.check()
     page.wait_for_timeout(11500)
     assert page.is_hidden('#password')
-    page.click('#retry')
+    page.click('#allow')
     site.wait_for_function('k=>localStorage.pubkey===k',arg=key,timeout=10000)
     assert site.evaluate("localStorage.loginType==='extension'")
     site.wait_for_timeout(5000)
@@ -86,18 +87,11 @@ def login(b):
     assert visible_account()
     print('Rendered profile confirmed. Reopening the home page.',flush=True)
     site.bring_to_front()
-    with b.expect_page(timeout=18000) as opened:
-        site.reload(wait_until='domcontentloaded')
-    fresh=opened.value
-    fresh.locator('#allow:enabled').wait_for()
-    assert fresh.inner_text('#origin')=='https://primal.net' and 'get_public_key' in fresh.inner_text('#method')
-    fresh.locator('input[value="'+key+'"]').check()
-    # No typing or extra delay on a normal fresh login.
-    assert fresh.is_hidden('#password')
-    fresh.click('#allow')
+    # The public key is remembered for the site until the vault locks.
+    site.reload(wait_until='domcontentloaded')
     site.wait_for_timeout(4500)
-    assert visible_account()
-    print('PASS Primal rendered same identity after fresh-document review',flush=True)
+    assert visible_account() and not [x for x in b.pages if '/popup/approval.html' in x.url]
+    print('PASS Primal rendered same identity after a reload, with no second question',flush=True)
     site.bring_to_front()
     editor=site.locator('textarea[id$="new_note_text_area"]:visible').first
     if not editor.count(): site.get_by_text('New Note',exact=True).first.click(timeout=5000)
@@ -124,6 +118,9 @@ def login(b):
     site.add_init_script("""window.addEventListener('message',e=>{
         if(e.source===window && e.data?.solcryptAnswer && !e.data.result)window.refused=true;
     })""")
+    import os,subprocess
+    for action,args in (('lock','{}'),('unlock',json.dumps(dict(password='e2e master password 2')))):
+        subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.'+action,'--args','-','--json'],input=args.encode(),check=True,stdout=subprocess.DEVNULL)
     with b.expect_page(timeout=12000) as opened: site.reload(wait_until='domcontentloaded')
     cancel=opened.value
     cancel.locator('#allow:enabled').wait_for()

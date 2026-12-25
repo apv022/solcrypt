@@ -158,10 +158,9 @@ for that app or site and event kind. Reset choices under **Settings → Nostr**
 on Android or **Settings → Nostr → Review** on desktop. Each signature still
 requires your explicit review. A pin restricts that operation to that identity. Login never authorizes signing.
 
-If a browser login times out during review, choose **Share public key and
-allow login retries** in the approval window. That page may read the same
-public key up to six more times for one minute. Reloading the page or locking
-the vault ends access. Use the one-time option to decline repeats. Check the
+In the browser, **Share and remember** lets a site read the same public key
+again until SolCrypt locks, for 8 hours at most. **Share once** doesn't. If a
+login timed out during review, choose the first and try again on the site. Check the
 site itself for login success. SolCrypt can confirm only that it returned a key.
 
 For an Amethyst avatar or banner, choose a Blossom server and an image up to

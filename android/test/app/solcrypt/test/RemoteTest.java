@@ -101,6 +101,15 @@ final class RemoteTest {
             }
             T.eq(69, n, "vectors");
         });
+        T.test("Shop events and order messages: the same refusals and the same words as the computer (testdata/market.json)", () -> {
+            Map<String,Object> v = Json.obj(Json.parse(new String(Files.readAllBytes(Paths.get(root, "testdata/market.json")), StandardCharsets.UTF_8)));
+            int n = 0;
+            for (Map<String,Object> c : Json.objects(v.get("cases"))) {
+                T.eq(Site.words(c, (String) v.get("me"), (Long) v.get("now")), c.containsKey("title") ? c.get("title") + "\n" + String.join("\n", Json.strings(c.get("lines"))) : "refused", (String) c.get("name"));
+                n++;
+            }
+            T.check(n > 100, "vectors");
+        });
         T.test("Sign-in link: only named wss relays, one secret, and claims kept as claims", () -> {
             Site site = new Site();
             RemoteLink l = RemoteLink.parse(site.link("&image=x&metadata=%7B%7D"));

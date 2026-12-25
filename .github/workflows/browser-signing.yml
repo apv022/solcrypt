@@ -1,0 +1,76 @@
+# Websites that ask for signatures, in an installed Brave with the packaged extension, its Linux helper and a real Sol
+# daemon: Freeman Market's page, a page that behaves badly, and the update from the signed v0.3.16. Releases nothing.
+name: Browser signing
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ['feature/**']
+    paths: ['*.go', 'app.json', 'go.mod', 'cmd/**', 'internal/**', 'extension/**', 'scripts/browser/**', '.github/workflows/browser-signing.yml']
+  pull_request:
+    paths: ['*.go', 'app.json', 'go.mod', 'cmd/**', 'internal/**', 'extension/**', 'scripts/browser/**', '.github/workflows/browser-signing.yml']
+permissions:
+  contents: read
+concurrency:
+  group: browser-signing-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  brave:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [market, pages, upgrade]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v4
+        with:
+          repository: apv022/freemanmarket
+          ref: f8151e6c14687560e28a7d5f6b1627344af67363
+          path: freeman
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Build the app, a later version of it, and Sol
+        run: |
+          set -eu
+          make -s package
+          mkdir "$RUNNER_TEMP/next"
+          git archive HEAD | tar -xC "$RUNNER_TEMP/next"
+          (cd "$RUNNER_TEMP/next" && sed -i 's/"version": "0.3.0"/"version": "0.99.0"/' app.json extension/manifest.json && make -s package)
+          (cd "$(go list -m -f '{{.Dir}}' github.com/apv022/sol)" && go build -mod=readonly -o "$RUNNER_TEMP/sol" ./cmd/sol)
+          (cd freeman/app && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+          npm install --no-save --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/pw" playwright-core@1.56.0
+      - name: Brave, a desktop, and the signed v0.3.16
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends zenity xdotool xvfb xauth openbox
+          get() { curl -fsSL --retry 3 "$2" -o "$3"; echo "$1  $3" | sha256sum -c -; }
+          get 16025d66821f88489aea93993f71c5d8136b779d2cce02b4dad3e63694fc9947 https://github.com/brave/brave-browser/releases/download/v1.101.68/brave-browser-1.101.68-linux-amd64.zip "$RUNNER_TEMP/brave.zip"
+          unzip -q "$RUNNER_TEMP/brave.zip" -d "$RUNNER_TEMP/brave"
+          get 13ba67749f3c2a8d0682b1849f4369f8368912383ad9550bd3dc21c46c4aad7b https://github.com/apv022/solcrypt/releases/download/v0.3.16/solcrypt-app-linux-amd64.tar.gz "$RUNNER_TEMP/old.tar.gz"
+          mkdir "$RUNNER_TEMP/old" && tar -xzf "$RUNNER_TEMP/old.tar.gz" -C "$RUNNER_TEMP/old"
+      - name: ${{ matrix.script }}
+        env:
+          SCRIPT: ${{ matrix.script }}
+        run: |
+          set -eu
+          export PLAYWRIGHT="$RUNNER_TEMP/pw/x.js"
+          app="$PWD/build/solcrypt-app" sol="$RUNNER_TEMP/sol" brave="$RUNNER_TEMP/brave/brave"
+          case "$SCRIPT" in
+            market) set -- "$app" "$PWD/freeman" "$sol" "$brave" "$RUNNER_TEMP/pictures" ;;
+            pages) set -- "$app" "$sol" "$brave" ;;
+            upgrade) set -- "$RUNNER_TEMP/old/solcrypt-app" "$RUNNER_TEMP/next/build/solcrypt-app" "$sol" "$brave" ;;
+          esac
+          xvfb-run -a -s '-screen 0 1400x1000x24' sh -c 'openbox >/dev/null 2>&1 & exec node "$@"' _ "scripts/browser/$SCRIPT.mjs" "$@"
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.script == 'market'
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,4 +1,15 @@
 """Only for the disposable, locally intercepted HTTPS pages in the two-browser CI test."""
+def review(browser,timeout=15):
+    """The approval window with a question in it: a new one, or the last one again, which stays a moment for a site's next step."""
+    import time
+    end=time.monotonic()+timeout
+    while time.monotonic()<end:
+        for page in browser.pages:
+            if page.url.endswith('/popup/approval.html') and page.locator('#allow:enabled').count():
+                return page
+        time.sleep(.05)
+    raise AssertionError('No question in the approval window')
+
 def deny_popup(page):
     # The real Deny handler closes its own target during Playwright mouse-up.
     # Require closure and let the caller verify the rejection in the page.
@@ -13,18 +24,16 @@ def prompts(browser,site,password,expected=None):
     site.bring_to_front()
     site.wait_for_function("!!window.nostr")
     def ask(operation):
-        with browser.expect_page() as opened:
-            site.evaluate("window.resultKey = ("+operation+").catch(()=>null); undefined")
-        popup=opened.value
-        popup.wait_for_url("chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/popup/approval.html")
-        popup.locator('#allow:enabled').wait_for()
+        site.evaluate("window.resultKey = ("+operation+").catch(()=>null); undefined")
+        popup=review(browser)
+        assert popup.url=="chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/popup/approval.html"
         assert popup.inner_text('#origin') == site.evaluate('location.origin')
         popup.bring_to_front()
         return popup
-    def approve(popup):
+    def approve(popup,button='#allow'):
         if expected: popup.fill('#password',password)
         else: assert popup.is_hidden('#password')
-        popup.click('#allow')
+        popup.click(button)
         return site.evaluate('window.resultKey')
     # Record how long the full login takes under automation. Human typing
     # varies and Primal may retry even while the signer window is still open.
@@ -36,42 +45,39 @@ def prompts(browser,site,password,expected=None):
         assert p.locator('input[type=radio]').evaluate_all('(xs,k)=>xs.some(x=>x.value===k)',expected)
         key=expected
     p.locator('input[type=radio][value="'+key+'"]').check()
-    p.check('#remember')
-    assert approve(p)==key
+    assert 'It can’t sign anything' in p.inner_text('#share')
+    assert approve(p,'#once')==key
     site.evaluate('history.replaceState({}, "", "/login")')
     print('PASS same-document login route retained',flush=True)
     print('Automated public key login in ms',round(1000*(time.monotonic()-start)),flush=True)
-    site.bring_to_front()
-    site.wait_for_timeout(2800)
+    # Once was once. No waiting between requests from here on: a site may go straight on.
     p=ask('nostr.getPublicKey()')
-    assert p.locator('input[type=radio]:checked').input_value()==key
-    assert not p.is_checked('#remember')
     deny_popup(p)
     assert site.evaluate('window.resultKey') is None
-    site.bring_to_front()
-    site.wait_for_timeout(2800)
-    p=ask('nostr.signEvent({kind:1,tags:[],created_at:Math.floor(Date.now()/1000),content:"<b>fixture</b>"})')
-    assert '<b>fixture</b>' in p.inner_text('#event') and not p.locator('#event b').count()
+    p=ask('nostr.getPublicKey()')
     p.locator('input[type=radio][value="'+key+'"]').check()
+    assert approve(p)==key
+    assert site.evaluate('nostr.getPublicKey()')==key
+    note='nostr.signEvent({kind:1,tags:[],created_at:Math.floor(Date.now()/1000),content:"<b>fixture</b>"})'
+    p=ask(note)
+    assert '<b>fixture</b>' in p.inner_text('#event') and not p.locator('#event b').count()
+    # The identity the site was given is chosen already.
+    assert p.locator('input[type=radio]:checked').input_value()==key
+    p.check('#remember')
     event=approve(p)
     assert event['pubkey']==key and event['content']=='<b>fixture</b>' and len(event['sig'])==128
-    site.bring_to_front()
-    site.wait_for_timeout(2800)
-    assert site.evaluate('nostr.signEvent({kind:23194,tags:[],created_at:Math.floor(Date.now()/1000),content:"wallet"}).then(()=>false,()=>true)')
-    p=ask('nostr.getPublicKey()')
+    assert site.evaluate('nostr.signEvent({kind:23194,tags:[],created_at:Math.floor(Date.now()/1000),content:"wallet"}).then(()=>"",e=>e.code)')=='unsupported'
+    p=ask(note)
+    assert p.locator('input[type=radio]').count()==1 and not p.is_checked('#remember')
     p.close()
     assert site.evaluate('window.resultKey') is None
-    print('PASS installed NIP-07 popup, origin, public key, denial, signed note, wallet rejection and close',flush=True)
+    print('PASS installed NIP-07 popup, origin, public key once and remembered, denial, signed note, wallet rejection and close',flush=True)
 
-    site.bring_to_front()
-    site.wait_for_timeout(2800)
     reaction='nostr.signEvent({kind:7,tags:[["e","a".repeat(64)],["p","b".repeat(64)]],created_at:Math.floor(Date.now()/1000),content:"+"})'
     p=ask(reaction)
     assert 'reaction' in p.inner_text('#operation')
     p.click('#mute')
     assert site.evaluate('window.resultKey') is None
-    site.bring_to_front()
-    site.wait_for_timeout(2800)
     assert site.evaluate(reaction+'.then(()=>false,()=>true)')
     print('PASS per-origin identity pin still prompts and reaction denial persists within session',flush=True)
     return event
@@ -87,12 +93,9 @@ def public_actions(browser,site,password,note):
         tags.append(['client','Primal Web'])
         if kind==6: tags[0]=tags[0][:2]
         site.bring_to_front()
-        site.wait_for_timeout(2800)
         original=dict(kind=kind,tags=tags,content=content,pubkey=key,created_at=int(time.time()))
-        with browser.expect_page() as opened:
-            site.evaluate('e=>{window.approved=nostr.signEvent(e).catch(()=>null)}',original)
-        p=opened.value
-        p.locator('#allow:enabled').wait_for()
+        site.evaluate('e=>{window.approved=nostr.signEvent(e).catch(()=>null)}',original)
+        p=review(browser)
         assert title in p.inner_text('#operation') and p.inner_text('#origin')==site.evaluate('location.origin')
         assert ('Omitted entries' if kind!=6 else key) in p.inner_text('#warning')
         if kind==6: assert 'Missing NIP-18' in p.inner_text('#warning')

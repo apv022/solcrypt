@@ -47,7 +47,7 @@ globalThis.chrome = {
   windows: { get: async () => ({focused:true}) },
   tabs: {
     onUpdated: event(),
-    onRemoved: event(), get: async (id) => ({ id, url: tabUrl }), query: async () => [],
+    onRemoved: event(), get: async (id) => ({ id, active: true, url: tabUrl }), query: async () => [],
     sendMessage: async (tab, m, { frameId }) => { sent.push({ tab, frameId, m }); return toFrame(m, frameId); },
   },
   action: { setBadgeText: async () => {}, setBadgeBackgroundColor() {}, openPopup: async () => {} },
@@ -138,7 +138,7 @@ test('background: a generated password says which page it is for', async () => {
   assert.equal(sent.at(-1).m.url, 'https://bank.com/signup');
 });
 
-test('NIP-07 accepts only a browser-bound top HTTPS origin and two methods', async () => {
+test('NIP-07 accepts only a browser-bound top HTTPS origin and four methods', async () => {
   reset();
   tabUrl = 'https://bank.com/path';
   const request = { type: 'cs.nostr', method: 'get_public_key', id: 'a'.repeat(32), event: '' };
@@ -146,13 +146,14 @@ test('NIP-07 accepts only a browser-bound top HTTPS origin and two methods', asy
     frame('https://elsewhere.example/'), frame('http://bank.com/')]) {
     assert.equal((await send(request, sender)).ok, false);
   }
-  for (const extra of [{ origin: 'https://bank.com' }, { method: 'nip44_decrypt' },
-    { method: 'export' }, { event: 'x'.repeat(16385) }]) {
+  for (const extra of [{ origin: 'https://bank.com' }, { method: 'nip04_decrypt' },
+    { method: 'export' }, { event: 'x'.repeat(90001) }, { peer: 'x'.repeat(65) }, { peer: 1 }]) {
     assert.equal((await send({ ...request, ...extra }, frame(tabUrl))).ok, false);
   }
   assert.equal(vault.length, 0);
   assert.equal((await send(request, frame(tabUrl))).ok, true);
   assert.equal(vault[0].args.popup, true);
+  assert.equal(vault[0].args.v, 2);
   assert.equal(vault[0].args.origin, 'https://bank.com');
   assert.equal(vault[0].action, 'solcrypt.nostr_request');
 });

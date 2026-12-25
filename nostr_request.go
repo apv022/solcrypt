@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/url"
 	"regexp"
@@ -159,10 +160,26 @@ func parseNote(raw string, now time.Time) (note, error) {
 
 func (n note) digest() [32]byte {
 	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode([]any{0, n.Pub, n.Created, n.Kind, n.Tags, n.Content})
-	return sha256.Sum256(bytes.TrimSuffix(b.Bytes(), []byte{'\n'}))
+	b.WriteString("[0,")
+	quoted(&b, n.Pub)
+	fmt.Fprintf(&b, ",%d,%d,[", n.Created, n.Kind)
+	for i, t := range n.Tags {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteByte('[')
+		for j, s := range t {
+			if j > 0 {
+				b.WriteByte(',')
+			}
+			quoted(&b, s)
+		}
+		b.WriteByte(']')
+	}
+	b.WriteString("],")
+	quoted(&b, n.Content)
+	b.WriteByte(']')
+	return sha256.Sum256(b.Bytes())
 }
 
 func (n note) sign(k *btcec.PrivateKey) (note, error) {
@@ -182,18 +199,26 @@ func (n note) sign(k *btcec.PrivateKey) (note, error) {
 type request struct {
 	Token, Client, Method string
 	Event                 *note
-	until                 time.Time
-	answer                chan any
-	resolved              bool
-	popup                 bool
-	pinned                string
-	ctx                   context.Context
+	Review                *review `json:",omitempty"` // in plain words, for what a shop asks
+	Raw                   string  `json:",omitempty"` // a private message, whole
+
+	raw, peer        string          // what to check and do again on approval
+	envelope, inside string          // an opened gift wrap
+	offered          map[string]bool // the identities on the screen (version 2)
+
+	until    time.Time
+	answer   chan any
+	resolved bool
+	popup    bool
+	pinned   string
+	ctx      context.Context
 }
 
 // All transitions are serialized by App.mu. No durable grant is created by approval.
 type signerState struct {
 	rules    map[[2]string]signerRule
 	blocking map[string]bool // Local refusal starts before the encrypted feed write.
+	counters map[string]*counter
 	remote   *bunker
 	pending  *request
 	seen     map[string]time.Time
@@ -210,6 +235,7 @@ func (s *signerState) cancelAll() {
 	s.cancelPending()
 	s.recent = nil
 	s.rules = nil
+	s.counters = nil
 	s.blocking = nil
 	if s.remote != nil {
 		s.remote.cancel()
@@ -217,6 +243,7 @@ func (s *signerState) cancelAll() {
 	}
 }
 func (s *signerState) cancelClient(client string) {
+	delete(s.counters, client)
 	for k := range s.rules {
 		if k[0] == client {
 			delete(s.rules, k)
@@ -245,13 +272,20 @@ var retryToken = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 func (a *App) nostrRequest(ctx context.Context, c sol.Call) (any, error) {
 	var in struct {
-		Origin, Method, ID, Event, Retry string
-		Popup                            bool
+		Origin, Method, ID, Event, Retry, Peer string
+		Popup                                  bool
+		V                                      int
 	}
-	if !a.localHuman(c) || len(c.Args) > 32768 || c.Decode(&in) != nil || !strings.HasPrefix(in.Origin, "https://") || !validClient(in.Origin) || len(in.ID) != 32 {
+	if !a.localHuman(c) || len(c.Args) > 262144 || c.Decode(&in) != nil || !strings.HasPrefix(in.Origin, "https://") || !validClient(in.Origin) || len(in.ID) != 32 {
 		return nil, denied
 	}
-	if _, e := hex.DecodeString(in.ID); e != nil || strings.ToLower(in.ID) != in.ID || in.Method != "sign_event" && in.Method != "get_public_key" {
+	if _, e := hex.DecodeString(in.ID); e != nil || strings.ToLower(in.ID) != in.ID {
+		return nil, denied
+	}
+	if in.V >= browserVersion && in.Popup && in.Retry == "" {
+		return a.browserRequest(ctx, in.Origin, in.Method, in.ID, in.Peer, in.Event)
+	}
+	if len(c.Args) > 32768 || in.Method != "sign_event" && in.Method != "get_public_key" {
 		return nil, denied
 	}
 	if in.Retry != "" && (!in.Popup || in.Method != "get_public_key" || !retryToken.MatchString(in.Retry)) {
@@ -312,7 +346,7 @@ func (a *App) enqueue(ctx context.Context, client, method, id, raw string, popup
 			return nil, sol.Errorf("forbidden", reason)
 		}
 	}
-	if ctx.Err() != nil || a.vk == nil || s.pending != nil || s.blocking[client] || a.st.SignerRecord(blockName(client)) != "" || len(s.seen) >= 1024 || !s.seen[replay].IsZero() {
+	if ctx.Err() != nil || a.vk == nil || s.pending != nil || s.blocking[client] || a.st.SignerRecord(blockName(client)) != "" || len(s.seen) >= 4096 || !s.seen[replay].IsZero() {
 		a.mu.Unlock()
 		return nil, denied
 	}
@@ -418,6 +452,9 @@ func (a *App) approve(ctx context.Context, st *vault.State, vk []byte, in ownerI
 	if p.pinned != "" && p.pinned != in.Key {
 		return nil, denied
 	}
+	if p.offered != nil && !p.offered[in.Key] {
+		return nil, denied
+	}
 	if in.Proof != "" {
 		if !p.popup || a.vk == nil {
 			return nil, denied
@@ -430,7 +467,12 @@ func (a *App) approve(ctx context.Context, st *vault.State, vk []byte, in ownerI
 	}
 	defer k.Zero()
 	var out any = in.Key
-	if p.Event != nil {
+	switch {
+	case p.offered != nil && (p.raw != "" || p.envelope != ""):
+		if out, err = a.complete(p, vk, in.Key); err != nil {
+			return nil, denied
+		}
+	case p.Event != nil:
 		if p.Event.Pub != "" && p.Event.Pub != in.Key {
 			return nil, denied
 		}
@@ -449,6 +491,9 @@ func (a *App) approve(ctx context.Context, st *vault.State, vk []byte, in ownerI
 	if p.popup {
 		if in.Remember {
 			a.signer.remember(p, in.Key, a.now())
+		}
+		if in.Grant != "" {
+			a.signer.grant(p, in.Grant, in.Key, a.now())
 		}
 		if p.Method == "get_public_key" {
 			key := [2]string{p.Client, loginRetry}

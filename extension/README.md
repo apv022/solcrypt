@@ -174,7 +174,8 @@ password too, select **Extension options → Nostr sign-in → Require the vault
 password**. Other copies require it each time. Never enter it on the site. Closing the
 window denies the request. Review a public key, profile (0), note (1), follow list (3),
 signed note repost (6), reaction (7), event comment (1111), public relay list
-(10002) or article (30023). Pinning an identity restricts the operation to
+(10002) or article (30023). A shop's listing, delete, code, upload, review
+or report, and messages about an order, are shown in plain words, with the raw request below them. Pinning an identity restricts the operation to
 that key and still requires confirmation.
 Denying an operation for ten minutes covers every identity for that origin
 and operation or kind. Open **Settings → Nostr → Review → Reset to ask**
@@ -197,10 +198,24 @@ If the bridge is missing, check site access and reload after updating.
 The Nostr section shows the latest public-key and overall outcomes across tabs for ten
 minutes, including a locked vault, no matching identity, blocked site,
 loss of focus or expiry. If the answer was returned but the site timed
-out, try login again on the same page. **Share public key and allow login
-retries** lets the same site in this document ask for the same key up to
-six more times within 60 seconds. No signature is reused. Reload or lock
-to stop retries. **Approve once** grants no repeats.
+out, try login again on the same page.
+
+**Several questions in a row.** One action on a site can need several
+approvals. They come one after the other in the same window, and it says how
+many are waiting. Deny ends all of them. After three noes in two minutes the
+site has to wait.
+
+**What a site can remember.** *Share and remember* lets this site read the
+same public key again, for 8 hours at most. *Share once* doesn't. The box
+under an order message lets it open messages about orders to that identity,
+for an hour at most. Both end when SolCrypt locks or restarts, when you block
+the site, or with **Settings → Nostr → Review → Reset to ask**. Every
+signature is still asked about.
+
+**After an update** the extension's folder is replaced by itself. Until the
+extension is reloaded it runs the old version, and Options says so: press
+**Check installed app**, then **Reload to activate**, and reload the site's tab.
+Restarting the browser does the same.
 
 For the Linux Brave or Chromium managed extension, paste the Options address
 from local Settings in a new tab, or right-click the SolCrypt toolbar icon

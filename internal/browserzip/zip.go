@@ -8,8 +8,10 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io/fs"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -74,12 +76,43 @@ func Files(src fs.FS) ([]string, error) {
 }
 
 // Pack zips files from src plus the given manifest, reproducibly.
+//
+// A Chromium that is started on a folder whose files were replaced since last time runs the new pages and content
+// scripts, but goes on with the service worker it kept under the same address. So the packed manifest names a worker
+// after its version, which imports background.js and takes over at once: otherwise it would wait for the old one, which
+// Chromium has started already, and nothing would answer until the next start. The source folder still loads unpacked as it is.
 func Pack(src fs.FS, files []string, manifest []byte) ([]byte, error) {
-	return WithHeader(src, files, "manifest.json", manifest)
+	const plain = `"service_worker": "background.js"`
+	var m struct{ Version string }
+	if bytes.Count(manifest, []byte(plain)) != 1 {
+		return WithHeader(src, files, "manifest.json", manifest)
+	}
+	if json.Unmarshal(manifest, &m) != nil || !version.MatchString(m.Version) {
+		return nil, errors.New("manifest has no plain version")
+	}
+	worker := "background-" + m.Version + ".js"
+	for _, f := range files {
+		if f == worker {
+			return nil, errors.New("the worker's name is taken")
+		}
+	}
+	manifest = bytes.Replace(manifest, []byte(plain), []byte(`"service_worker": "`+worker+`"`), 1)
+	return withHeader(src, files, []entry{{"manifest.json", manifest}, {worker, []byte("import './background.js';\nself.addEventListener('install', () => self.skipWaiting());\n")}})
+}
+
+var version = regexp.MustCompile(`^[0-9]+([.][0-9]+){1,3}$`)
+
+type entry struct {
+	name string
+	data []byte
 }
 
 // WithHeader writes a fixed first entry followed by the named source files.
 func WithHeader(src fs.FS, files []string, name string, header []byte) ([]byte, error) {
+	return withHeader(src, files, []entry{{name, header}})
+}
+
+func withHeader(src fs.FS, files []string, first []entry) ([]byte, error) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	write := func(name string, data []byte) error {
@@ -92,8 +125,10 @@ func WithHeader(src fs.FS, files []string, name string, header []byte) ([]byte, 
 		_, err = w.Write(data)
 		return err
 	}
-	if err := write(name, header); err != nil {
-		return nil, err
+	for _, e := range first {
+		if err := write(e.name, e.data); err != nil {
+			return nil, err
+		}
 	}
 	for _, f := range files {
 		b, err := fs.ReadFile(src, f)

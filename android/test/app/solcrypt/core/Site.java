@@ -63,6 +63,26 @@ public final class Site {
     public static boolean verified(String event) throws Exception { return Nostr.verified(Json.obj(Json.parse(event))); }
     public static String decrypt(byte[] key, String from, String text) throws Exception { return Nip44.decrypt(text, Nip44.key(key, from)); }
     public static byte[] own(Session s, String hex) throws Exception { return Nostr.read(s, hex); }
+    /** One case of testdata/market.json as SolCrypt would show it, or "refused". */
+    public static String words(Map<String,Object> c, String me, long now) throws Exception {
+        String raw = (String) c.get("raw");
+        Market.Review r;
+        try {
+            if ("event".equals(c.get("type"))) {
+                Map<String,String> titles = new HashMap<>();
+                if (c.containsKey("titles")) for (Map.Entry<String,Object> t : Json.obj(c.get("titles")).entrySet()) titles.put(t.getKey(), (String) t.getValue());
+                r = Market.review(Market.parse(raw, me, now), titles);
+            } else {
+                Map<String,Object> m = Market.letter(raw);
+                if (Market.order(m) != (Boolean) c.get("order") || Market.trivial(m) != (Boolean) c.get("trivial")) return "not the same kind of message";
+                r = Market.letter(m, me, (String) c.get("peer"), (Boolean) c.get("sending"));
+            }
+        } catch (IllegalArgumentException e) {
+            return "refused";
+        }
+        return r.title + "\n" + String.join("\n", r.lines);
+    }
+
     public static long msats(String s) { return Market.msats(s); }
     public static String encrypt(String text, byte[] key, byte[] nonce) throws Exception { return Nip44.encrypt(text, key, nonce); }
 }

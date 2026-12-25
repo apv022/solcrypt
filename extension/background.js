@@ -17,6 +17,7 @@ import './lib/suffixes.js';
 import './lib/urlmatch.js';
 import './lib/messages.js';
 import './lib/native.js';
+import { createSigner } from './lib/signer.js';
 
 const { url: U, msg: M, NativeClient, SolCryptError, isLocked } = globalThis.SolCrypt;
 
@@ -275,217 +276,18 @@ chrome.alarms.onAlarm.addListener((a) => {
 
 // ---- messages -------------------------------------------------------------------------------
 
-// One active prompt. Only a validated, unlocked, unblocked request gets a
-// window. No website input contributes to the window URL or the decision.
-const reviewURL = chrome.runtime.getURL('popup/approval.html');
-let review = null;
-// Only one short-lived receipt. The vault checks it afresh for every
-// disclosure. No identity, password or receipt in extension storage.
-let loginRetry = null;
-// Session-only fixed codes. Never record origins, event text or identity data here.
-function signerStatus(tabId, code, method) {
-  const entry = {tabId, code, at:Date.now()};
-  const update = {nostrLast:entry};
-  if (method === 'get_public_key') update.nostrLogin = entry;
-  chrome.storage.session.set(update).catch(() => {});
-}
-
-function endReview(r, result = null, code = 'cancelled') {
-  if (review !== r) return;
-  review = null;
-  clearTimeout(r.timer);
-  r.documentPort?.disconnect();
-  const late = r.method === 'get_public_key' && Date.now() - r.started >= 3000;
-  signerStatus(r.source, result ? (r.retried ? 'retried' : late ? 'late' : 'returned') : code, r.method);
-  if (!result && r.token) call('solcrypt.nostr_decision', { op:'deny', token:r.token }).catch(() => {});
-  if (r.windowId !== undefined) {
-    chrome.windows.remove(r.windowId).catch(() => {}).finally(() => r.resolve({result}));
-  } else r.resolve({result});
-}
-
-// A page can change paths with history.replaceState during login. Trust
-// only the browser-provided document ID and a live top-frame bridge.
-function bindDocument(r, documentId, id) {
-  if (!documentId) return Promise.resolve(); // retain strict URL cancellation on older browsers
-  return new Promise((resolve,reject) => {
-    const port = r.documentPort = chrome.tabs.connect(r.source, {name:'nostr-document', documentId});
-    const deadline = setTimeout(() => { reject(Error()); }, 2000);
-    port.onDisconnect.addListener(() => {
-      void chrome.runtime.lastError;
-      clearTimeout(deadline);
-      endReview(r, null, 'navigation');
-      reject(Error());
-    });
-    port.onMessage.addListener(reply => {
-      clearTimeout(deadline);
-      if (reply?.id === id && review === r) resolve();
-      else reject(Error());
-    });
-  });
-}
-
-async function promptNostr(m, tab, origin, documentId) {
-  if (review || !tab.active || tab.incognito) {
-    signerStatus(tab.id, review ? 'busy' : 'focus', m.method);
-    return {result:null};
-  }
-  let resolve;
-  const finished = new Promise(done => { resolve = done; });
-  const r = review = { source:tab.id, origin, resolve, method:m.method, documentId, started:Date.now() };
-  r.timer = setTimeout(() => endReview(r, null, 'expired'), 60000);
-  let stage = 'bridge';
-  signerStatus(tab.id, 'received', m.method);
-  try {
-    await bindDocument(r, documentId, m.id);
-    if (review !== r) return finished;
-    const now = Date.now();
-    const { nostrCooldown = [] } = await chrome.storage.session.get('nostrCooldown');
-    const recent = nostrCooldown.filter(x => now - x.at < 60000);
-    stage = 'cooldown';
-    const grant = loginRetry;
-    const repeat = m.method === 'get_public_key' && !m.event && !!documentId && grant?.source === tab.id &&
-      grant.origin === origin && grant.documentId === documentId && grant.until > now && grant.remaining > 0;
-    if (recent.length >= 8 || !repeat && recent.some(x => x.origin === origin && now - x.at < 2500)) throw Error();
-    stage = 'focus';
-    if (!(await chrome.windows.get(tab.windowId)).focused || review !== r) throw Error();
-    stage = 'native';
-    if (repeat) {
-      const response = await call('solcrypt.nostr_request', {
-        origin, id:m.id, method:m.method, popup:true, retry:grant.receipt,
-      });
-      if (response?.Pending?.Token) r.token = response.Pending.Token;
-      if (response?.id !== m.id || !/^[0-9a-f]{64}$/.test(response.public)) throw Error();
-      const source = await chrome.tabs.get(r.source);
-      if (!source.active || source.pendingUrl || new URL(source.url).origin !== origin ||
-          !(await chrome.windows.get(source.windowId)).focused || review !== r || loginRetry !== grant) throw Error();
-      grant.remaining--;
-      r.retried = true;
-      endReview(r, response.public);
-      return finished;
-    }
-    const { Pending:p, Keys:keys, Preferred:preferred } = await call('solcrypt.nostr_request', {
-      origin, id:m.id, method:m.method, event:m.event, popup:true,
-    });
-    stage = 'ticket';
-    if (!p?.Token || p.Client !== origin || p.Method !== m.method) throw Error();
-    if (review !== r) {
-      await call('solcrypt.nostr_decision', { op:'deny', token:p.Token });
-      return finished;
-    }
-    r.token = p.Token;
-    // Managed receipt stays inside the trusted extension. An ordinary
-    // local action or a raw ticket alone cannot authorize this operation.
-    try {
-      const pref = await chrome.storage.local.get('passwordEveryTime');
-      if (pref.passwordEveryTime !== true && EXT_ORIGIN === 'chrome-extension://nophamhaahdfdhocbagichcklnlnngdi/' && navigator.platform.startsWith('Linux')) {
-        const marker = await (await fetch(chrome.runtime.getURL('solcrypt-managed.json'), {cache:'no-store'})).json();
-        if (marker.Version === chrome.runtime.getManifest().version && /^[a-f0-9]{64}$/.test(marker.Token)) {
-          r.auth = await crypto.subtle.importKey('raw', new TextEncoder().encode(marker.Token), {name:'HMAC',hash:'SHA-256'}, false, ['sign']);
-        }
-      }
-    } catch { /* standalone extension retains password approval */ }
-    if (review !== r) return finished;
-    r.data = { unlocked:!!r.auth, client:origin, canRetry:!!documentId && m.method === 'get_public_key', preferred, method:p.Method, event:p.Event,
-      keys:keys.filter(k => !p.Event?.pubkey || p.Event.pubkey === k.Hex) };
-    stage = 'identity';
-    if (!r.data.keys.length) throw Error();
-    await chrome.storage.session.set({ nostrCooldown:[...recent, {origin, at:now}] });
-    stage = 'navigation';
-    const source = await chrome.tabs.get(r.source);
-    if (!source.active || new URL(source.url).origin !== origin || review !== r) throw Error();
-    stage = 'window';
-    signerStatus(tab.id, 'opening', m.method);
-    const w = await chrome.windows.create({ type:'popup', focused:true, width:500, height:730, url:'about:blank' });
-    if (review !== r) { await chrome.windows.remove(w.id); return finished; }
-    r.windowId = w.id;
-    r.tabId = w.tabs[0].id;
-    await chrome.tabs.update(r.tabId, { url:reviewURL });
-  } catch (e) {
-    if (stage === 'native') {
-      if (m.method === 'get_public_key' && loginRetry?.source === tab.id) loginRetry = null;
-      if (isLocked(e)) stage = 'locked';
-      else if (e?.message === 'nostr_no_identity') stage = 'identity';
-      else if (e?.message === 'nostr_pin') stage = 'pin';
-      else if (e?.message === 'nostr_muted') stage = 'muted';
-      else if (e?.message === 'nostr_blocked') stage = 'blocked';
-      else if (e?.message === 'nostr_busy') stage = 'busy';
-      else if (e?.message === 'action not allowed through the browser extension') stage = 'legacy';
-      else if (e?.code === 'not_installed') stage = 'app';
-      else if (e?.code === 'forbidden') stage = 'refused';
-    }
-    endReview(r, null, stage);
-  }
-  return finished;
-}
-
-chrome.tabs.onUpdated.addListener((id, change, tab) => {
-  const r = review;
-  if (r?.source !== id || (!change.url && change.status !== 'loading')) return;
-  // Chromium can announce a history change as 'loading' without a URL.
-  // Do not rely on URL equality for document identity. Replacement
-  // disconnects the document port even if both URLs are identical.
-  if (r.documentPort && !tab?.pendingUrl) {
-    try { if (new URL(change.url || tab?.url).origin === r.origin) return; } catch { /* reject */ }
-  }
-  endReview(r, null, 'navigation');
-});
-chrome.tabs.onRemoved.addListener(id => {
-  if (loginRetry?.source === id) loginRetry = null;
-  if (review && (id === review.source || id === review.tabId)) endReview(review);
-});
-chrome.runtime.onConnect.addListener(port => {
-  if (port.name !== 'nostr-review') return;
-  const r = review, s = port.sender;
-  if (!r || r.port || s.id !== chrome.runtime.id || s.url !== reviewURL || s.frameId !== 0 ||
-      !s.tab || s.tab.id !== r.tabId || s.tab.windowId !== r.windowId) { port.disconnect(); return; }
-  r.port = port;
-  signerStatus(r.source, 'review', r.method);
-  port.onDisconnect.addListener(() => endReview(r));
-  port.postMessage(r.data);
-  port.onMessage.addListener(async ({ key, password, remember, mute, retry }) => {
-    if (review !== r || r.busy) return;
-    r.busy = true;
-    try {
-      const source = await chrome.tabs.get(r.source);
-      if (!source.active || new URL(source.url).origin !== r.origin || (mute !== true && !r.data.keys.some(k => k.Hex === key)) ||
-          !(await chrome.windows.get(r.windowId)).focused || review !== r) throw Error();
-      if (mute === true) {
-        await call('solcrypt.nostr_decision', {op:'deny', token:r.token, remember:true});
-        endReview(r,null,'muted');
-        return;
-      }
-      const receipt = retry === true && r.data.canRetry ? crypto.randomUUID().replaceAll('-', '') : '';
-      const args = { op:'approve', token:r.token, key, remember:remember === true, ...(receipt ? {retry:receipt} : {}) };
-      if (r.auth && !password) {
-        if ((await chrome.storage.local.get('passwordEveryTime')).passwordEveryTime === true) throw Error();
-        const message = ['solcrypt.approve.v1',r.token,key,args.remember?'pin':'once',receipt].join('|');
-        const proof = await crypto.subtle.sign('HMAC',r.auth,new TextEncoder().encode(message));
-        args.proof = Array.from(new Uint8Array(proof),b=>b.toString(16).padStart(2,'0')).join('');
-      } else if (password) args.password = password;
-      else throw Error();
-      if (review !== r || source.pendingUrl || !(await chrome.windows.get(r.windowId)).focused || review !== r) throw Error();
-      const value = await call('solcrypt.nostr_decision', args);
-      const current = await chrome.tabs.get(r.source);
-      if (review !== r || !current.active || current.pendingUrl || new URL(current.url).origin !== r.origin) throw Error();
-      if (r.method === 'get_public_key') {
-        if (value !== key) throw Error();
-        loginRetry = receipt ? {receipt, origin:r.origin, source:r.source, documentId:r.documentId,
-          until:Date.now()+60000, remaining:6} : null;
-      }
-      endReview(r, value);
-    } catch { endReview(r, null, "decision"); }
-  });
-});
+// Nostr requests wait in line and are answered one at a time.
+const signer = createSigner({ call, isLocked });
 
 async function onContent(m, sender) {
   if (m.type === 'cs.nostr') {
     const origin = new URL(sender.url).origin;
     if (sender.frameId !== 0 || !sender.tab?.url || !origin.startsWith('https://') ||
         new URL(sender.tab.url).origin !== origin || (sender.origin !== undefined && sender.origin !== origin)) {
-      if (sender.frameId === 0 && sender.tab) signerStatus(sender.tab.id, 'origin', m.method);
+      if (sender.frameId === 0 && sender.tab) signer.note(sender.tab.id, 'origin', m.method);
       throw new SolCryptError('forbidden', 'Top-level HTTPS required');
     }
-    return promptNostr(m, sender.tab, origin, sender.documentId);
+    return signer.request(m, sender.tab, origin, sender.documentId);
   }
   switch (m.type) {
     case 'cs.state':

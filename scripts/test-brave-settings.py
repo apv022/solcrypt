@@ -232,7 +232,7 @@ with sync_playwright() as pw:
     manager.wait_for_timeout(1800)
     verify(b,'0.3.15')
     print('PASS Brave Settings update and browser reload',flush=True)
-    from nip07_fixture import prompts, public_actions, deny_popup
+    from nip07_fixture import prompts, public_actions, deny_popup, review
     fixture=b.new_page()
     fixture.route('https://signer.example.org/**',lambda route: route.fulfill(content_type='text/html',body='<title>Local fixture</title>'))
     fixture.goto('https://signer.example.org/login')
@@ -270,25 +270,20 @@ with sync_playwright() as pw:
     print('PASS side-by-side signed helper with original registration preserved',flush=True)
     # A replacement document at the very same URL must lose the request.
     fixture.bring_to_front()
-    fixture.wait_for_timeout(2800)
-    with b.expect_page() as opened:
-        fixture.evaluate('nostr.getPublicKey().catch(()=>{}); undefined')
-    stale=opened.value
-    stale.locator('#allow:enabled').wait_for()
+    note='nostr.signEvent({kind:1,tags:[],created_at:Math.floor(Date.now()/1000),content:"fixture"})'
+    fixture.evaluate(note+'.catch(()=>{}); undefined')
+    stale=review(b)
     fixture.reload()
     if not stale.is_closed(): stale.wait_for_event('close',timeout=5000)
     print('PASS Brave full reload cancels stale approval',flush=True)
     # Real timeout with the installed extension. Closing or failing to decide
     # must return no key and leave the signer available for a fresh request.
     fixture.bring_to_front()
-    fixture.wait_for_timeout(2800)
-    with b.expect_page() as opened:
-        fixture.evaluate('window.expired=nostr.getPublicKey().then(()=>false,()=>true); undefined')
-    approval=opened.value
-    approval.locator('#allow:enabled').wait_for()
+    fixture.evaluate('window.expired='+note+'.then(()=>false,()=>true); undefined')
+    approval=review(b)
     approval.wait_for_event('close',timeout=71000)
     assert fixture.evaluate('window.expired')
-    print('PASS Brave expiry rejected with no public key',flush=True)
+    print('PASS Brave expiry rejected with no signature',flush=True)
     # Ask the top-frame bridge from the real toolbar document, including
     # a competing provider and an absent bridge. This probe can never sign.
     toolbar=b.new_page()
@@ -306,28 +301,28 @@ with sync_playwright() as pw:
     print('PASS Brave locked diagnostic with generic site refusal',flush=True)
     public_actions(b,fixture,password,original_note)
     fixture.bring_to_front()
-    fixture.wait_for_timeout(2800)
-    with b.expect_page() as opened:
-        fixture.evaluate('window.pair=Promise.all([nostr.getPublicKey(),nostr.getPublicKey()]); undefined')
-    login=opened.value
-    login.locator('#retry:visible').wait_for()
+    fixture.evaluate('window.pair=Promise.all([nostr.getPublicKey(),nostr.getPublicKey()]); undefined')
+    login=review(b)
     key=original_note['pubkey']
     login.locator('input[type=radio][value="'+key+'"]').check()
     login.wait_for_timeout(3800)
     assert login.is_hidden('#password')
-    login.click('#retry')
+    login.click('#allow')
     assert fixture.evaluate('window.pair')==[key,key]
     fixture.bring_to_front()
     assert fixture.evaluate('nostr.getPublicKey()')==key
-    assert last()=='retried'
+    assert last()=='remembered'
+    # The permission is the vault's: it outlives the page and ends with the lock.
     fixture.reload()
-    fixture.wait_for_timeout(2800)
-    with b.expect_page() as opened:
-        fixture.evaluate('window.fresh=nostr.getPublicKey().catch(()=>null);undefined')
-    opened.value.locator('#allow:enabled').wait_for()
-    deny_popup(opened.value)
+    fixture.wait_for_function('!!window.nostr')
+    assert fixture.evaluate('nostr.getPublicKey()')==key
+    subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.lock','--json'],check=True,stdout=subprocess.DEVNULL)
+    subprocess.run([os.environ['SOL_BIN'],'do','solcrypt.unlock','--args','-','--json'],
+        input=json.dumps(dict(password=password)).encode(),check=True,stdout=subprocess.DEVNULL)
+    fixture.evaluate('window.fresh=nostr.getPublicKey().catch(()=>null);undefined')
+    deny_popup(review(b))
     assert fixture.evaluate('window.fresh') is None
-    print('PASS delayed public login, explicit repeat, navigation invalidation and denial',flush=True)
+    print('PASS delayed public login, remembered public key until lock, and denial',flush=True)
     def probe():
         expression="""(async()=>{
           const [tab]=await chrome.tabs.query({url:'https://signer.example.org/login'});

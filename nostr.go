@@ -75,7 +75,7 @@ func readKey(st *vault.State, vk []byte, pub string) (*btcec.PrivateKey, error) 
 }
 
 type ownerInput struct {
-	Proof, Retry                                         string
+	Proof, Retry, Grant                                  string
 	Remember                                             bool
 	Op, Password, Passphrase, Backup, Key, Token, Client string
 	popup                                                bool
@@ -83,6 +83,20 @@ type ownerInput struct {
 
 func (a *App) nostrOwner(ctx context.Context, c sol.Call) (any, error) {
 	return a.ownerOperation(ctx, c, false)
+}
+
+// grantFits: "share" goes only with a request for the public key and "read" only with one to read an order message. One
+// decision remembers one thing.
+func (in *ownerInput) grantFits(p *request) bool {
+	switch in.Grant {
+	case "":
+		return true
+	case "share":
+		return in.Op == "approve" && !in.Remember && in.Retry == "" && p.offered != nil && p.Method == "get_public_key"
+	case "read":
+		return in.Op == "approve" && !in.Remember && in.Retry == "" && p.offered != nil && p.Method == "nip44_decrypt"
+	}
+	return false
 }
 
 // Only a decision for the matching browser ticket, never general signer management.
@@ -95,6 +109,9 @@ func (a *App) ownerOperation(ctx context.Context, c sol.Call, popup bool) (any, 
 	if !a.localHuman(c) || len(c.Args) > 16384 || c.Decode(&in) != nil {
 		return nil, denied
 	}
+	if in.Grant != "" && !popup {
+		return nil, denied
+	}
 	if in.Retry != "" && (!popup || in.Op != "approve" || !retryToken.MatchString(in.Retry)) {
 		return nil, denied
 	}
@@ -104,7 +121,7 @@ func (a *App) ownerOperation(ctx context.Context, c sol.Call, popup bool) (any, 
 		}
 		a.mu.Lock()
 		p := a.signer.pending
-		match := p != nil && p.popup && p.Token == in.Token && (in.Retry == "" || p.Method == "get_public_key")
+		match := p != nil && p.popup && p.Token == in.Token && (in.Retry == "" || p.Method == "get_public_key") && in.grantFits(p)
 		a.mu.Unlock()
 		if !match {
 			return nil, denied
@@ -151,6 +168,8 @@ func (a *App) ownerOperation(ctx context.Context, c sol.Call, popup bool) (any, 
 		mode := "once"
 		if in.Remember {
 			mode = "pin"
+		} else if in.Grant != "" {
+			mode = in.Grant
 		}
 		message := "solcrypt.approve.v1|" + in.Token + "|" + in.Key + "|" + mode + "|" + in.Retry
 		if !a.cfg.ManagedApproval(message, in.Proof) {
@@ -317,6 +336,7 @@ func (a *App) saveSigner(ctx context.Context, st *vault.State, name, value strin
 }
 
 type reviewState struct {
+	V         int `json:",omitempty"`
 	Rules     []signerRule
 	Preferred string
 	Recent    []string

@@ -68,7 +68,7 @@ func TestPackExtension(t *testing.T) {
 			t.Errorf("chrome zip has %s", n)
 		}
 	}
-	if asMap(cm["background"])["service_worker"] != "background.js" || cm["key"] == nil {
+	if asMap(cm["background"])["service_worker"] != "background-0.3.0.js" || !names["background-0.3.0.js"] || cm["key"] == nil {
 		t.Errorf("chrome manifest: %v", cm)
 	}
 

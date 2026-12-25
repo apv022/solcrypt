@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: apv022/freemanmarket
-          ref: 5b88adda8d781d61f206488d75fc3e5ed7296b47
+          ref: f8151e6c14687560e28a7d5f6b1627344af67363
           path: freeman
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: apv022/freemanmarket
-          ref: 5b88adda8d781d61f206488d75fc3e5ed7296b47
+          ref: f8151e6c14687560e28a7d5f6b1627344af67363
           path: freeman
           persist-credentials: false
       - uses: actions/setup-node@v4

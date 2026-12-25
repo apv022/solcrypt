@@ -29,7 +29,9 @@
 
   // type -> {field: check}; a field whose check accepts undefined is optional.
   const CONTENT = {
-    "cs.nostr": { id: token, method: (v) => v === "get_public_key" || v === "sign_event", event: str(16384) },
+    // peer and an encrypted event are for private messages (NIP-44); the vault reads them only for orders.
+    'cs.nostr': { id: token, method: (v) => ['get_public_key', 'sign_event', 'nip44_encrypt', 'nip44_decrypt'].includes(v),
+      event: str(90000), peer: (v) => v === undefined || str(64)(v) },
     'cs.state': { login: bool, focused: bool },
     'cs.matches': {},
     'cs.fill': { id: itemId },

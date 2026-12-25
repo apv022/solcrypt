@@ -36,7 +36,8 @@ jobs:
           sdk=$(go list -m -f '{{.Dir}}' github.com/apv022/sol)
           test -n "$sdk"
           (cd "$sdk" && go build -mod=readonly -o "$RUNNER_TEMP/sol" ./cmd/sol)
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+          # The installed browsers: on a pull request, and on a branch that is tried before it goes to the default one.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_REF" == refs/heads/feature/* ]]; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends zenity kdialog xdotool xvfb xauth openbox imagemagick tesseract-ocr
             python3 -m venv "$RUNNER_TEMP/ui"

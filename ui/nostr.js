@@ -1,6 +1,13 @@
 import { html, render } from '/sol.js';
 import { act, askPassword, copy, session, state, dialog, hooks } from '/core.js';
 
+// What a website may do again without asking. None of it signs anything.
+const RULES = {
+  'public key login retries': 'Public key only for the approved page',
+  'share public key': 'May read this public key again. It can’t sign with it',
+  'read order messages': 'May read order messages to this identity, and no others',
+};
+
 export const nostrPanel = () => html`
   <h3 class="group-title">Nostr</h3>
   <div class="group">
@@ -126,7 +133,7 @@ async function run(op, { key, client, token }, file) {
       ${p ? html`<button data-n="approve" data-token="${p.Token}" data-key="${k.Hex}">Approve once with this key</button>` : ''}
     </section>`)}
     ${(r.Rules || []).map(rule => html`<section class="opt-text">
-      <strong>${rule.Client}</strong><p>${rule.Scope} · ${rule.Scope === 'public key login retries' ? 'Public key only for the approved page · ' + rule.Preferred : rule.Muted ? 'Denied for all identities' : 'Confirm every time with pinned identity ' + rule.Preferred}</p>
+      <strong>${rule.Client}</strong><p>${rule.Scope} · ${RULES[rule.Scope] ? RULES[rule.Scope] + ' · ' + rule.Preferred : rule.Muted ? 'Denied for all identities' : 'Confirm every time with pinned identity ' + rule.Preferred}</p>
       <p>Until lock or ${new Date(rule.Until).toLocaleTimeString()}</p>
       <button data-n="forget" data-client="${rule.Client}" data-key="${rule.Scope}">Reset to ask</button>
     </section>`)}

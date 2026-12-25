@@ -3,7 +3,7 @@
 // would otherwise only show up once the extension is loaded in a browser.
 import { test, assert } from './testing.js';
 
-for (const path of ['../background.js', '../nostr-bridge.js', '../nostr-provider.js', '../content.js', '../popup/popup.js', '../options/options.js']) {
+for (const path of ['../popup/approval.js', '../background.js', '../nostr-bridge.js', '../nostr-provider.js', '../content.js', '../popup/popup.js', '../options/options.js']) {
   test(`parse: ${path.slice(3)} compiles`, async () => {
     const res = await fetch(path);
     assert.ok(res.ok, `fetch ${path}`);
