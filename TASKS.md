@@ -1,6 +1,6 @@
 # TASKS.md
 
-## Signing in the browser refused real shops (2026-12-24, fixed for v0.3.17)
+## Signing in the browser refused real shops (2026-12-24, released in v0.3.17)
 
 APV, on the laptop in Brave with the signed v0.3.16: signing in to Freeman Market worked, then *Mark sold* and *Take
 down* failed with "SolCrypt denied the request" and "Too many requests. Wait a minute and retry." The same worked on the
@@ -21,6 +21,8 @@ A website that asked twice at once also got no answer for the second one until i
 - [x] In an installed Brave with made-up identities and pretend money (`scripts/browser/`, `browser-signing.yml`): sign in,
   list, practice sale, counter sale, a no, Mark sold, Take down, lock and unlock, taking the permission back, block, many requests
   at once, the same one three times, leaving the page, the update from the signed v0.3.16 and both mixed versions.
+- [x] The same with the signed v0.3.17 itself, updated from the signed v0.3.16. `browser-signing.yml` run 51713182325, CI run
+  51713182274, Signed Latest run 51713824659. The first release run stopped before publishing: a test had the version in it.
 - [ ] APV tries it on the laptop: update, then sign in, Mark sold and Take down on something of their own.
 - [ ] APV tries the Pixel once more with 0.3.17. Its code is the same as in 0.3.16.
 - [ ] Not tried by anyone: Chrome with Freeman (only the general Chrome tests ran), the standalone extension with a shop, Windows, macOS, and
