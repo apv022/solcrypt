@@ -35,7 +35,9 @@ def fill(field,text):
             time.sleep(1)
             n=focused()
         if not n: continue
-        shell('input','keyevent','KEYCODE_MOVE_END',*(['KEYCODE_DEL']*112))
+        # Both ways from the cursor: "end" is only the end of a line, and an address takes several.
+        for key in ('KEYCODE_DEL','KEYCODE_FORWARD_DEL'): shell('input','keyevent',*([key]*112))
+        time.sleep(.5)
         shell('input','text',text)
         time.sleep(1)
         n=focused()
