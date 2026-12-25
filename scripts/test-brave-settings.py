@@ -275,7 +275,11 @@ with sync_playwright() as pw:
     stale=review(b)
     fixture.reload()
     if not stale.is_closed(): stale.wait_for_event('close',timeout=5000)
-    print('PASS Brave full reload cancels stale approval',flush=True)
+    fixture.wait_for_function('!!window.nostr')
+    fixture.evaluate('window.again='+note+'.catch(()=>null); undefined')
+    review(b).click('#allow') # a yes, so the noes so far don't make the site wait
+    assert fixture.evaluate('window.again')['pubkey']==original_note['pubkey']
+    print('PASS Brave full reload cancels stale approval, and the new page can ask',flush=True)
     # Real timeout with the installed extension. Closing or failing to decide
     # must return no key and leave the signer available for a fresh request.
     fixture.bring_to_front()

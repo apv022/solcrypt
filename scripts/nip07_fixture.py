@@ -7,7 +7,8 @@ def review(browser,timeout=15):
         for page in browser.pages:
             if page.url.endswith('/popup/approval.html') and page.locator('#allow:enabled').count():
                 return page
-        time.sleep(.05)
+        # Not time.sleep: Playwright hears of new windows only while one of its own calls waits.
+        next(p for p in browser.pages if 'approval.html' not in p.url).wait_for_timeout(50)
     raise AssertionError('No question in the approval window')
 
 def deny_popup(page):
