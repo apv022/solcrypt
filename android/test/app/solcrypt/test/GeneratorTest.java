@@ -42,8 +42,8 @@ final class GeneratorTest {
         }});
         test("generator: words mode", new T.Case() { public void run() {
             Generator g = new Generator(words[0]);
-            Generator.Result r = g.words(5, "-", true, true);
-            String[] parts = r.password.split("-");
+            Generator.Result r = g.words(5, "+", true, true); // no word has a plus; four have a hyphen
+            String[] parts = r.password.split("[+]");
             eq(5, parts.length, "words");
             for (String p : parts) check(Character.isUpperCase(p.charAt(0)), "capitalized");
             check(r.password.matches(".*[0-9].*"), "number");

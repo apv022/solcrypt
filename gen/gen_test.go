@@ -67,11 +67,12 @@ func TestWords(t *testing.T) {
 	if WordlistSource != "eff_large" && WordlistSource != "fallback" {
 		t.Fatal(WordlistSource)
 	}
-	p, bits, err := Generate(Options{Mode: "words", Words: 5, Separator: "-", Capitalize: true, Number: true})
+	p, bits, err := Generate(Options{Mode: "words", Words: 5, Separator: "+", Capitalize: true, Number: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	parts := strings.Split(p, "-")
+	// Four words have a hyphen of their own (drop-down, felt-tip, t-shirt, yo-yo), so split on something no word has.
+	parts := strings.Split(p, "+")
 	if len(parts) != 5 || strings.ToUpper(parts[0][:1]) != parts[0][:1] || !strings.ContainsAny(p, digitChars) {
 		t.Fatalf("shape of a passphrase wrong (%d parts)", len(parts))
 	}

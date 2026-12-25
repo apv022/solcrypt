@@ -1,6 +1,6 @@
 # TASKS.md
 
-## Website sign-in (2026-12-24, released on APV's yes that day)
+## Website sign-in (2026-12-24, released in v0.3.16)
 
 For APV: "send an agent to add it to SolCrypt", so that Freeman Market can be used with the Nostr
 identity in SolCrypt. How it works and which rules it changes: design/DESIGN.md, Website sign-in. How to use
