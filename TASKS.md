@@ -9,7 +9,9 @@ the default branch releases to everyone. **APV hasn't said yes to a release.** T
 
 - [x] Pairing from a `nostrconnect://` link, and listings, counter codes, orders and uploads shown in words.
 - [x] Freeman's real page against the real rules: 3 approvals for a counter sale, 9 for an online order.
-- [ ] On a throwaway Android with Chrome (`website-sign-in.yml`).
+- [x] On a throwaway Android 15 with Chrome (`website-sign-in.yml`, run 51693302113): sign in, a listing, a request
+  while locked, a no, a stranger's order, the refusal of browsers over NIP-55, disconnect, and the trial copy beside it.
+  The relay there was our own. Not tried: Freeman's public relays, Vanadium, GrapheneOS, a fingerprint, hours in the background.
 - [ ] APV tries SolCrypt Trial on the Pixel (GrapheneOS, Vanadium): does the link open it, does the notification
   come while Vanadium is in front, is Vanadium signed in on the way back, with one tap and with a fingerprint.
 - [ ] APV decides on the release.
