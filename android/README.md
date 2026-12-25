@@ -132,7 +132,7 @@ Settings screen, once the vault is unlocked.
 
 ## Sign in to a website with your Nostr identity
 
-Not in a release yet. The website needs a "signer app" button that opens a `nostrconnect://` link. Freeman Market has one.
+The website needs a "signer app" button that opens a `nostrconnect://` link. Freeman Market has one.
 
 1. On the website, tap it. SolCrypt opens and says who asks. Unlock, then **Sign in**.
 2. Allow notifications. That's how SolCrypt tells you the website is waiting.

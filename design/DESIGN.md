@@ -520,7 +520,7 @@ bip-0340/test-vectors.csv cases at 200f9b26fe0a2f235a2af8b30c4be9f12f6bc9cb
 
 ## Website sign-in on Android (NIP-46, `nostrconnect://`)
 
-Built December 24, 2026 on `feature/website-sign-in`, not released. APV wanted SolCrypt to work where a
+Built and released December 24, 2026. APV wanted SolCrypt to work where a
 website offers "sign in with your signer app": first of all Freeman Market (`apv022/freemanmarket`), on a
 Pixel in Vanadium. A browser can't use NIP-55, which is for apps and stays closed to browsers. The
 website instead opens a `nostrconnect://` link and then talks to the signer through relays (NIP-46).

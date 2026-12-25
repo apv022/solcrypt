@@ -57,7 +57,7 @@ jobs:
             scripts/e2e-real-sol.sh "$RUNNER_TEMP/sol"
           fi
   android-signer:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/feature/')
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:

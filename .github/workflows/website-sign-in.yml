@@ -3,7 +3,7 @@ name: Website sign-in
 on:
   workflow_dispatch: {}
   push:
-    branches: ['feature/website-sign-in']
+    branches: ['feature/**']
     paths: ['android/**', 'scripts/nip46/**', 'scripts/freeman/**', '.github/workflows/website-sign-in.yml']
   pull_request:
     paths: ['android/**', 'scripts/nip46/**', 'scripts/freeman/**']
