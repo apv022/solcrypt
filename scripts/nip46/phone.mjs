@@ -88,6 +88,13 @@ const desk = await chromium.launch({ executablePath: '/usr/bin/google-chrome', a
 const buyer = await desk.newPage();
 buyer.setDefaultTimeout(20000);
 
+// After an app switch Playwright's own waiting, which counts drawn frames, can hang. So ask the page itself.
+const on = {
+  see: (sel, text = '', ms = 20000) => until(() => page.evaluate(([q, x]) => [...document.querySelectorAll(q)].some((n) => n.getClientRects().length && n.textContent.includes(x)), [sel, text]), `the page doesn't show ${sel} ${text}`, ms),
+  click: async (sel) => { await on.see(sel); await page.evaluate((q) => [...document.querySelectorAll(q)].find((n) => n.getClientRects().length).click(), sel); },
+  fill: async (sel, value) => { await on.see(sel); await page.evaluate(([q, v]) => { const n = document.querySelector(q); n.value = v; n.dispatchEvent(new Event('input', { bubbles: true })); }, [sel, value]); },
+};
+
 let failed = 0;
 async function step(name, fn) {
   if (failed) return;
@@ -98,6 +105,7 @@ async function step(name, fn) {
     console.log(`     in front: ${inFront()}; the phone says ${JSON.stringify(labels().slice(0, 30))}`);
     console.log(`     the page says ${JSON.stringify((await page.evaluate(() => document.body.innerText.slice(0, 500)).catch(() => '?')))}`);
     console.log(`     relay: ${knocks} knocks, ${calls} let in, refused: ${[...refused].join(' / ')}`);
+    console.log(`     page: ${await page.evaluate(() => Promise.race([new Promise((r) => requestAnimationFrame(() => r('drawing'))), new Promise((r) => setTimeout(() => r('not drawing'), 1500))]).then((x) => `${x}, ${document.visibilityState}`)).catch(() => '?')}`);
     try { console.log(`     lookup: ${shell('ping', '-c', '1', '-W', '2', process.env.RELAY_HOST).split('\n')[0]}`); } catch (x) { console.log(`     lookup: ${String(x.stderr || x.stdout || x.message).slice(0, 200)}`); }
     console.log(shell('logcat', '-d', '-t', '400', 'AndroidRuntime:E', 'ActivityTaskManager:I', '*:S').split('\n').filter((l) => /solcrypt|FATAL|at app\.|Exception/.test(l)).map((l) => l.replace(/dat=\S+/g, 'dat=…')).slice(-25).join('\n'));
   }
@@ -124,14 +132,14 @@ await step('unlock, read who asks, sign in, and the browser comes back signed in
   await press(/^Allow$/);
   await press(/^Go back$/).catch(() => {}); // it also goes back by itself
   await backInChrome();
-  await page.waitForSelector(id('sell-title'));
+  await on.see(id('sell-title'));
 });
 await step('a listing waits for a notification, its approval shows title and price, and it goes out', async () => {
-  await page.fill(id('sell-title'), 'Leather notebook');
-  await page.fill(id('sell-price'), '12000');
-  await page.click('details.disclosure > summary');
-  await page.fill(id('sell-qty'), '3');
-  await page.click(id('publish-listing-btn'));
+  await on.fill(id('sell-title'), 'Leather notebook');
+  await on.fill(id('sell-price'), '12000');
+  await on.click('details.disclosure > summary');
+  await on.fill(id('sell-qty'), '3');
+  await on.click(id('publish-listing-btn'));
   await openNotification(/^Freeman Market needs your approval$/);
   await find(/^List for sale: Leather notebook$/);
   await find(/^Price: 12,000 sats$/);
@@ -139,7 +147,7 @@ await step('a listing waits for a notification, its approval shows title and pri
   await sleep(6000); // reading, while the browser is behind
   await press(/^Approve$/);
   await backInChrome();
-  await page.waitForSelector(id('listing-live-panel'));
+  await on.see(id('listing-live-panel'));
 });
 await step('locked: the request waits, shows nothing, and unlocking shows it. No means no', async () => {
   shell('am', 'start', '-W', '-n', 'app.solcrypt/.MainActivity');
@@ -147,14 +155,14 @@ await step('locked: the request waits, shows nothing, and unlocking shows it. No
   await find(/^Unlock$/);
   shell('am', 'start', '-W', '-n', 'com.android.chrome/com.google.android.apps.chrome.Main');
   await page.evaluate(() => { location.hash = '#/listings'; });
-  await page.locator(id('my-listing')).locator(id('mark-sold')).click();
+  await on.click(`${id('my-listing')} ${id('mark-sold')}`);
   await openNotification(/^Freeman Market needs your approval$/);
   assert(!labels().some((l) => /notebook/i.test(l)), 'a locked SolCrypt showed the request');
   await unlock();
   await find(/^Mark as sold: Leather notebook$/);
   await press(/^No$/);
   await backInChrome();
-  await page.locator('#toast', { hasText: 'You said no in your signer app' }).waitFor();
+  await on.see('#toast', 'You said no in your signer app');
 });
 await step('an order from a stranger is shown before the website gets it', async () => {
   await buyer.goto(`${at(relay.url)}#/`);
@@ -172,7 +180,7 @@ await step('an order from a stranger is shown before the website gets it', async
   await press(/^Let it read (this|these 2)$/);
   if (await find(/^Let it read this$/, { tries: 5 }).catch(() => null)) await press(/^Let it read this$/);
   await backInChrome();
-  await page.locator('#news-bar', { hasText: 'Leather notebook' }).waitFor();
+  await on.see('#news-bar', 'Leather notebook');
 });
 await step('the app-to-app signer still refuses a browser', async () => {
   shell('am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-c', 'android.intent.category.BROWSABLE', '-d', "'nostrsigner:?type=get_public_key'", '-p', 'app.solcrypt');
