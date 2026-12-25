@@ -75,7 +75,8 @@ const front = tls.createServer({ key: fs.readFileSync(process.env.RELAY_KEY), ce
 });
 front.on('connection', () => { knocks += 1; });
 front.on('tlsClientError', (e) => refused.add(e.message.slice(0, 160)));
-await new Promise((r) => front.listen(443, '0.0.0.0', r));
+await new Promise((r) => front.listen(0, '127.0.0.1', r));
+adb('reverse', 'tcp:443', `tcp:${front.address().port}`);
 for (const port of [new URL(site.url).port, wallet.address('x').split(':')[1]]) adb('reverse', `tcp:${port}`, `tcp:${port}`);
 const at = (r) => `${site.url}?relays=${encodeURIComponent(r)}`;
 

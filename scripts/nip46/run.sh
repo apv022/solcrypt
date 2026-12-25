@@ -53,7 +53,7 @@ adb shell "set -e
   chmod 644 /system/etc/security/cacerts/*
   chcon u:object_r:system_file:s0 /system/etc/security/cacerts/*
   for z in \$(pidof zygote) \$(pidof zygote64); do nsenter --mount=/proc/\$z/ns/mnt -- /system/bin/mount --bind /system/etc/security/cacerts /apex/com.android.conscrypt/cacerts; done
-  (cat /system/etc/hosts; echo '10.0.2.2 $host') > /data/local/tmp/hosts
+  (cat /system/etc/hosts; echo '127.0.0.1 $host') > /data/local/tmp/hosts
   chmod 644 /data/local/tmp/hosts
   chcon u:object_r:system_file:s0 /data/local/tmp/hosts
   mount --bind /data/local/tmp/hosts /system/etc/hosts"
@@ -66,5 +66,4 @@ adb install --no-incremental ../../android/build/solcrypt.apk
 adb install --no-incremental "$work/seed.apk"
 adb shell am instrument -w test.nip46/app.solcrypt.SeedIdentity
 npm install --no-save --no-audit --no-fund --ignore-scripts --prefix "$work" playwright-core@1.56.0 >/dev/null
-sudo sysctl -qw net.ipv4.ip_unprivileged_port_start=443
 PLAYWRIGHT="$work/x.js" RELAY_HOST=$host RELAY_KEY="$work/relay.key" RELAY_CERT="$work/relay.pem" TRIAL_APK="$PWD/../../android/build/solcrypt-trial.apk" node phone.mjs "$freeman"
