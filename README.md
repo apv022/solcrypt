@@ -1,30 +1,18 @@
 # SolCrypt
 
-SolCrypt replaces Raypass. This candidate requires Sol with the explicit
-`raypass-v1` grant. Its new `solcrypt.*` actions still operate on the original
-signed keys and vault feeds. IDs, clocks, deletions and encrypted backups stay intact.
-No feed copying or automatic permission transfer occurs.
+SolCrypt is an encrypted, self-hosted password manager built as a
+[Sol](https://github.com/apv022/sol) app. Store logins, secure notes, cards, identities and crypto
+wallet records on your own devices, sync encrypted vault records over Sol, and autofill through a
+browser extension or Android app. It also provides an optional Nostr signer so compatible client
+apps can ask you to approve a specific operation without exporting the signing key.
+You choose a master password; there is no hosted vault account. SolCrypt is not a custodial
+crypto wallet and does not make payments for you.
 
-Before switching, drain every old device's queued changes, verify the password and
-restore an encrypted backup in isolation. Keep old packages, data and signer. Stop
-all writers. Remove only the old Sol registration, then install SolCrypt or connect
-the fresh app.solcrypt Android package. Approve the existing-vault scope and each
-required action explicitly. Unlock and compare known items and trash before writing.
-If setup appears unexpectedly, stop and check identity and sync. Roll back by removing
-the new registration and reauthorizing the old app against those same feeds.
-Keep the original APK installed until recovery is verified. Re-enable Autofill and
-biometrics separately. Install the new native host before enabling the upgraded
-extension. Browser extension IDs are unchanged. The old host remains available to
-the old extension for rollback and cannot invoke the new namespace.
-
-Test both directions with LEGACY_PACKAGE pointing to a disposable legacy app package
-and SOL_BIN pointing to the candidate daemon via make raygent-roundtrip.
-
-SolCrypt is a password manager built as a [Sol](https://github.com/apv022/sol) app. It keeps your
-logins, secure notes, cards, identities and crypto wallets in a vault that is encrypted on your
-own devices and synced between them by Sol. Sol stores and carries only ciphertext. Autofill
-comes from a browser extension (Chrome family and Firefox) and an Android app, and every
-operation is also a command that you or an agent can run from a terminal.
+**Start here:** [install](#download) the desktop app on a running Sol device or use the
+[Android app](#android). For browser autofill or Nostr signing, follow the
+[extension setup](#browser-extension). If you used Raypass, complete the
+[migration and recovery checks](#migrating-from-raypass) first. Keep your previous vault and
+recovery copies until the installed replacement is verified.
 
 The contract (crypto format, item model, actions, extension and Android protocol) is
 [design/DESIGN.md](design/DESIGN.md). Rules for contributors are in [AGENTS.md](AGENTS.md).
@@ -54,28 +42,35 @@ The contract (crypto format, item model, actions, extension and Android protocol
   after a copy.
 - **Autofill**: a browser extension with inline field icons, a popup, a save-login bar and
   Ctrl+Shift+L, and an Android `AutofillService` that works in apps and browsers.
+- **Nostr signing**: create a new signing identity or restore a separate encrypted backup.
+  Supported clients can request public keys and supported event signatures with explicit review.
+  Browser and Android paths differ; see the [signing contract](design/DESIGN.md).
 - **Agent first**: every operation is an action in [app.json](app.json), reachable through
   `sol do solcrypt.* --json` with `--dry-run` and generated `--help`.
 
 ## Security model in brief
 
-- **Sol only sees ciphertext.** The vault key (32 random bytes) is wrapped with a key derived
-  from your master password by PBKDF2-HMAC-SHA256 (600 000 rounds). Items are encrypted with
-  AES-256-GCM. Sol's daemon, its replication and every device's disk hold only ciphertext,
-  salts and nonces.
+- **Sol's vault feeds carry encrypted items.** The vault key (32 random bytes) is wrapped with a key derived
+  from your master password by PBKDF2-HMAC-SHA256 (600 000 rounds). Item payloads are encrypted with
+  AES-256-GCM. The daemon syncs encrypted records and format metadata, not decrypted item payloads.
+  Decrypted views, the clipboard, autofill, and plaintext imports/exports are outside that at-rest
+  protection.
 - **The key lives only in an unlocked SolCrypt process** (the desktop app or the Android app).
   Locking, auto-lock and exit wipe the key and drop every decrypted value.
-- **A copied disk is not enough.** To read it, an attacker has to guess your master password
-  through PBKDF2. After 5 wrong guesses in a row, each further try waits longer.
+- **Master password strength matters.** A copy of encrypted vault data permits offline guessing
+  against PBKDF2. The app delays repeated failed unlock attempts, but that rate limit does not
+  protect a copied vault from offline guessing. Use a strong, unique master password.
 - **Only you can call SolCrypt.** Every action requires a call from your own devices
   (`Sol-Self`); your Sol contacts can never call any of them. An agent (a Sol agent key) must
   get your approval for each action that reveals a secret or changes the vault.
 - **Autofill is careful.** It fills only pages whose registrable domain matches a saved URL,
   only for `http` and `https`, and only into the top frame or a frame of the same site. A login
   saved for `https` is not filled into a plain `http` page until you confirm a warning.
-- **Platform crypto only.** Go's standard library, `javax.crypto` on Android, and no
-  third-party crypto code. Go and Java check the same test vectors
-  ([testdata/vectors.json](testdata/vectors.json)).
+- **Vault crypto uses platform primitives.** Go's standard library and `javax.crypto` on Android
+  check the same vault vectors ([testdata/vectors.json](testdata/vectors.json)). Nostr operations
+  additionally use pinned dependencies for secp256k1 and transport encryption/encoding, with
+  their [provenance and limits](design/DESIGN.md#dependency-provenance). These tests and reviews
+  are not an independent cryptographic audit.
 
 The threat model is spelled out in [design/DESIGN.md](design/DESIGN.md).
 
@@ -85,19 +80,23 @@ The threat model is spelled out in [design/DESIGN.md](design/DESIGN.md).
 
 Start Sol first. Run as the user who owns that node on x86_64 or aarch64.
 Have `sol`, curl, Python 3.8+ and OpenSSL 3.5+ with ML-DSA-87 on PATH.
-For an existing Raypass vault, complete the recovery and migration checks above first. This command cannot migrate Raypass. It leaves the optional native messaging helper and browser extensions alone.
+For an existing Raypass vault, complete the [recovery and migration checks](#migrating-from-raypass) first.
+This command cannot migrate Raypass. It leaves optional browser registration and extensions alone.
+
+Download and inspect the installer before running it:
 
 ```sh
-curl -qfsSL --proto '=https' https://raw.githubusercontent.com/apv022/solcrypt/refs/heads/claude/funny-tesla-b27qm0/install.sh | sh
+curl -qfsSL --proto '=https' https://raw.githubusercontent.com/apv022/solcrypt/refs/heads/claude/funny-tesla-b27qm0/install.sh -o solcrypt-install.sh
+less solcrypt-install.sh
+sh solcrypt-install.sh
 ```
 
-This trusts the script on the default branch. You can download and inspect
-it first. It checks the stable GitHub release against Sol's pinned publisher
+This trusts the installer on the default branch. It checks the stable GitHub release against Sol's pinned publisher
 key and verifies the complete platform app bundle before calling
 `sol app install` on the local Unix socket. Set `SOL_DIR` to select a local
 profile. Avoid concurrent installs. Existing registrations are left unchanged.
 Use `sol update --app solcrypt --check` and then `sol update --app solcrypt`
-for later updates. No dependencies are installed.
+for later updates. The installer checks its prerequisites instead of installing dependencies.
 
 ### Other install options
 
@@ -107,15 +106,37 @@ for Chrome-family browsers and Firefox, the Android APK, and `SHA256SUMS`. Unpac
 your platform and follow its `INSTALL.txt` (`sol app install solcrypt-app`, then
 `solcrypt-native install` for the extension).
 
-Releases are built by `.github/workflows/release.yml` when a `vX.Y.Z` tag is pushed, or when it is run by hand from the Actions tab with a tag name (a tag with a
-`-suffix` is published as a pre-release); `scripts/release.sh 0.1.0` builds the same files into
-`dist/` locally. To sign the APK with a stable key, set the repository secrets
-`RAYPASS_KEYSTORE_B64` (base64 of a PKCS12 keystore), `RAYPASS_KEY_ALIAS` and
-`RAYPASS_KEYSTORE_PASS`. Sol binds SolCrypt to the APK's signing certificate, so keep that key.
+For maintainers, [release-source checks](.github/workflows/release.yml) verify tagged source;
+[the Signed Latest workflow](.github/workflows/latest.yml) handles the authenticated release
+pipeline. Development APKs are not a replacement for a release-signed app. Sol binds Android
+apps to their signing certificate, so keep the existing signer for updates. Users don't need
+release signing keys.
+
+## First use, backup and signing
+
+1. Open **SolCrypt** in Sol. On a genuinely new identity, create a master password. On an existing
+   paired identity wait for sync and unlock the original vault. An unexpected setup page is a reason
+   to stop and check the identity, not to create a new vault.
+2. Check access with a disposable login (not a real account) and test **Save** and **Fill** on a
+   trusted HTTPS site after setting up the extension. On Android, unlock the vault and choose
+   SolCrypt as the system autofill service.
+3. Export an encrypted vault backup and test restoring it in a separate disposable profile before
+   migrating or removing another manager. For a Nostr identity, also make its separate encrypted
+   backup; an ordinary vault export does not include its signing key.
+4. Add a Nostr identity from the vault's **Identities** view if wanted, then use a compatible
+   client's signer option. Approve only after reviewing the app, identity and operation. Signing
+   in is not approval to post, follow, sell or transfer money. A refused request may mean the
+   event kind is unsupported; don't export the private key to make it work.
+
+The v0.3.17 signed release adds queued, explicit approvals in supported browser clients and
+checks supported marketplace operations. The installed Brave test used disposable identities
+and simulated payments; real buyer/public-relay settlement was not verified. See
+[request handling and scope](design/DESIGN.md#several-requests-in-a-row-nip-07-version-2) and
+[known limits](#known-limits).
 
 ## Build and install on a desktop
 
-You need Go 1.26 or later and Sol running on the machine.
+Use the Go version declared in [go.mod](go.mod) and Sol running on the machine.
 
 ```sh
 make package                      # build/solcrypt-app/: app.json, the solcrypt binary, icon.svg
@@ -267,8 +288,10 @@ browser connection.
 
 ### Building from source
 
-The extension holds no keys and no secrets. A native messaging host, `solcrypt-native`, runs
-`sol do solcrypt.<action>` as you, so Sol's own sign-in is the gate.
+The extension does not keep a copy of the vault key or signing key. It can receive item data
+for authorized autofill. A native messaging host, `solcrypt-native`, calls SolCrypt's actions
+locally through Sol, so the correctly registered browser, local Sol identity and SolCrypt's
+authorization checks matter. Use only the extension source or signed app you trust.
 
 ```sh
 make build                        # bin/solcrypt and bin/solcrypt-native
@@ -318,32 +341,52 @@ imported, and SolCrypt tells you how many.
 - **KeePassXC**: Database → Export → CSV File.
 - **LastPass**: Advanced options (or Account → Fix a problem yourself) → Export → `.csv`.
 
-An export holds every password in plain text: **delete the export file** (and empty the
-system trash) once the import is done.
+Plaintext exports hold secrets. Keep them outside synced/shared folders, verify the import and
+then remove the plaintext export and its trash copy. Don't assume file deletion erases old
+backups or filesystem snapshots. Preserve an encrypted recovery copy instead.
 
 ## Use it from a terminal or an agent
 
 Every operation is a Sol action:
 
+Start with read-only commands. Use a disposable profile for actions that write or reveal secrets.
+
 ```sh
 sol do solcrypt.status
-sol do solcrypt.unlock --args -                        # then type {"password": "…"} on stdin
-sol do solcrypt.add --type login --name GitHub --user octo --pass 'S3cret!' --urls https://github.com
-sol do solcrypt.add --args '{"type":"note","name":"Wi-Fi","notes":"…"}'
-sol do solcrypt.list --args '{"query": "github"}'
-sol do solcrypt.get --id 3fa91c20d4e5f601 --json
-sol do solcrypt.totp --id 3fa91c20d4e5f601
-sol do solcrypt.match --url https://github.com/login
-sol do solcrypt.generate --mode words --words 6
-sol do solcrypt.import --args '{"data": "…file contents…"}'
-base64 -w0 export.zip | jq -Rs '{data: ., encoding: "base64"}' | sol do solcrypt.import --args -
-sol do solcrypt.export --format encrypted --password '…'
-sol do solcrypt.purge --all_trash --dry-run            # what would go, changing nothing
-sol do --help solcrypt                                 # every action and its arguments
+sol do --help solcrypt
+sol do solcrypt.list --args '{"query": "demo"}'
+sol do solcrypt.generate --mode words --words 6     # output is a secret; don't log it
+sol do solcrypt.unlock --args -                     # enter JSON on stdin
+sol do solcrypt.add --args -                        # enter a disposable item's JSON on stdin
+sol do solcrypt.export --args -                     # encrypted format and password, then store output privately
 ```
 
-Pass secrets with `--args -` on stdin rather than in argv, where other local users can see
-them in the process list.
+For secret-bearing operations, prefer the trusted UI or `--args -` and supply JSON on stdin.
+Avoid entering secrets as command-line arguments, shell history, or in agent logs and transcripts.
+Secret output from commands such as `get`, `totp`, `generate` and `export` still needs protection.
+Use `--dry-run` to inspect destructive actions rather than invoking them as a test.
+
+## Migrating from Raypass
+
+SolCrypt replaces Raypass. This candidate requires Sol with the explicit
+`raypass-v1` grant. Its new `solcrypt.*` actions still operate on the original
+signed keys and vault feeds. IDs, clocks, deletions and encrypted backups stay intact.
+No feed copying or automatic permission transfer occurs.
+
+Before switching, drain every old device's queued changes, verify the password and
+restore an encrypted backup in isolation. Keep old packages, data and signer. Stop
+all writers. Remove only the old Sol registration, then install SolCrypt or connect
+the fresh app.solcrypt Android package. Approve the existing-vault scope and each
+required action explicitly. Unlock and compare known items and trash before writing.
+If setup appears unexpectedly, stop and check identity and sync. Roll back by removing
+the new registration and reauthorizing the old app against those same feeds.
+Keep the original APK installed until recovery is verified. Re-enable Autofill and
+biometrics separately. Install the new native host before enabling the upgraded
+extension. Browser extension IDs are unchanged. The old host remains available to
+the old extension for rollback and cannot invoke the new namespace.
+
+Test both directions with LEGACY_PACKAGE pointing to a disposable legacy app package
+and SOL_BIN pointing to the candidate daemon via make raygent-roundtrip.
 
 ## Develop
 
@@ -382,8 +425,10 @@ behind a proxy like Sol's.
 - **Firefox extension untested here.** The extension's test suite runs in headless Chromium.
   The Firefox build is generated from the same source (`cmd/extpack`) but has not been run
   in Firefox in this repository's tests.
-- **Android not yet run on a device.** The Android app compiles and its core passes the
-  shared tests on the JDK, but it has not been run on a phone yet.
+- **Android signer re-test pending for v0.3.17.** Previous Android signing was exercised on
+  physical hardware; the Java core and Android build have automated checks. A physical phone
+  re-test of the current signed release is still pending. Automated browser tests do not prove
+  every Nostr client or public relay supports the same operations.
 - **Windows uses a TCP socket.** On Windows, Sol serves apps on a loopback TCP port instead
   of a Unix socket. Another local process that finds the port can talk to SolCrypt directly,
   without going through Sol's sign-in. This is Sol's design on Windows, not SolCrypt's.
