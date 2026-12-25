@@ -102,7 +102,12 @@ async function step(name, fn) {
     console.log(shell('logcat', '-d', '-t', '400', 'AndroidRuntime:E', 'ActivityTaskManager:I', '*:S').split('\n').filter((l) => /solcrypt|FATAL|at app\.|Exception/.test(l)).map((l) => l.replace(/dat=\S+/g, 'dat=…')).slice(-25).join('\n'));
   }
 }
-const backInChrome = () => until(() => inFront() === 'com.android.chrome', 'the browser is not in front again');
+async function backInChrome() {
+  await until(() => inFront() === 'com.android.chrome', 'the browser is not in front again');
+  await sleep(1200);
+  const promo = ui().find((n) => n.label === 'No thanks'); // Chrome's own offers, which hide the page
+  if (promo) { tap(promo); await sleep(1000); }
+}
 
 await step('tapping "Open my signer app" in the browser opens SolCrypt', async () => {
   await page.goto(`${at(`wss://${process.env.RELAY_HOST}`)}#/sell`);

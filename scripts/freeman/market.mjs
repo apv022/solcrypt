@@ -131,10 +131,13 @@ try {
     const ask = buyer.locator(id('ask-seller-btn'));
     buyer.on('framenavigated', (x) => console.log(`     buyer went to ${new URL(x.url()).hash.slice(0, 12)}`));
     console.log(`     ${await chrome.version()} ${JSON.stringify(await buyer.evaluate(() => { const c = document.querySelector('[data-testid=listing-card]'); if (!c) return 'no card'; const r = c.getBoundingClientRect(); const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return [r.x, r.y, r.width, r.height, innerHeight, e?.outerHTML.slice(0, 200), c.getAttribute('href').slice(0, 30)]; }))}`);
+    await buyer.evaluate(() => { window.__ev = []; for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend', 'click']) document.addEventListener(t, (e) => { window.__ev.push([t, Math.round(e.clientX ?? -1), Math.round(e.clientY ?? -1), e.target.className || e.target.tagName, scrollY, e.defaultPrevented]); setTimeout(() => window.__ev.push([t, 'after', e.defaultPrevented, location.hash.slice(0, 6)]), 0); }, true); });
     for (let i = 0; i < 6 && !await ask.isVisible(); i++) { // the feed may redraw under the first tap
       await buyer.locator(id('listing-card'), { hasText: 'Leather notebook' }).click({ timeout: 4000 }).catch((e) => console.log(`     card: ${e.message.replace(/\s+/g, ' ').slice(0, 900)}`));
       console.log(`     then at ${new URL(buyer.url()).hash.slice(0, 12)}`);
       await ask.waitFor({ timeout: 3000 }).catch(() => {});
+      if (i === 0) console.log(`     events ${JSON.stringify(await buyer.evaluate(() => window.__ev))}`);
+      if (i === 2) await buyer.evaluate(() => document.querySelector('[data-testid=listing-card]').click());
     }
     await ask.click();
     await buyer.fill(id('ask-text'), 'Hi, is it still available?');
