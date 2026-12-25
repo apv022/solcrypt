@@ -151,7 +151,7 @@ await step('a listing waits for a notification, its approval shows title and pri
 });
 await step('locked: the request waits, shows nothing, and unlocking shows it. No means no', async () => {
   shell('am', 'start', '-W', '-n', 'app.solcrypt/.MainActivity');
-  await press(/^Lock$/, { scroll: false });
+  await press(/^Lock$/i, { scroll: false });
   await find(/^Unlock$/);
   shell('am', 'start', '-W', '-n', 'com.android.chrome/com.google.android.apps.chrome.Main');
   await page.evaluate(() => { location.hash = '#/listings'; });
@@ -160,7 +160,7 @@ await step('locked: the request waits, shows nothing, and unlocking shows it. No
   assert(!labels().some((l) => /notebook/i.test(l)), 'a locked SolCrypt showed the request');
   await unlock();
   await find(/^Mark as sold: Leather notebook$/);
-  await press(/^No$/);
+  await press(/^No$/i);
   await backInChrome();
   await on.see('#toast', 'You said no in your signer app');
 });
@@ -177,7 +177,7 @@ await step('an order from a stranger is shown before the website gets it', async
   await openNotification(/^Freeman Market needs your approval$/);
   await find(/^Let it read/);
   await find(/^Item: Leather notebook$/, { scroll: true });
-  await press(/^Let it read (this|these 2)$/);
+  await press(/^Let it read (this|these 2)$/i);
   if (await find(/^Let it read this$/, { tries: 5 }).catch(() => null)) await press(/^Let it read this$/);
   await backInChrome();
   await on.see('#news-bar', 'Leather notebook');
@@ -190,7 +190,7 @@ await step('the app-to-app signer still refuses a browser', async () => {
 await step('disconnect ends it', async () => {
   shell('am', 'start', '-W', '-n', 'app.solcrypt/.RemoteActivity');
   await find(/^Connected websites$/);
-  await press(/^Disconnect$/);
+  await press(/^Disconnect$/i);
   await sleep(1500);
   assert(!/RemoteService/.test(shell('dumpsys', 'activity', 'services', 'app.solcrypt')), 'still listening');
 });
