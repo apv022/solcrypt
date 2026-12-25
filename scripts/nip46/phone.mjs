@@ -65,12 +65,16 @@ async function until(fn, why, ms = 15000) { const end = Date.now() + ms; for (;;
 const [relay, site, wallet] = await Promise.all([startRelay(), serveSite(path.join(freeman, 'app/dist')), startFakeWallet()]);
 const relayPort = Number(new URL(relay.url).port);
 let calls = 0;
+let knocks = 0;
+const refused = new Set();
 const front = tls.createServer({ key: fs.readFileSync(process.env.RELAY_KEY), cert: fs.readFileSync(process.env.RELAY_CERT) }, (c) => {
   calls += 1;
   const up = net.connect(relayPort, '127.0.0.1');
   c.pipe(up).pipe(c);
   for (const s of [c, up]) s.on('error', () => { c.destroy(); up.destroy(); });
 });
+front.on('connection', () => { knocks += 1; });
+front.on('tlsClientError', (e) => refused.add(e.message.slice(0, 160)));
 await new Promise((r) => front.listen(443, '0.0.0.0', r));
 for (const port of [new URL(site.url).port, wallet.address('x').split(':')[1]]) adb('reverse', `tcp:${port}`, `tcp:${port}`);
 const at = (r) => `${site.url}?relays=${encodeURIComponent(r)}`;
@@ -92,6 +96,8 @@ async function step(name, fn) {
     console.log(`FAIL ${name}: ${e.message.split('\n').slice(0, 3).join(' ')}`);
     console.log(`     in front: ${inFront()}; the phone says ${JSON.stringify(labels().slice(0, 30))}`);
     console.log(`     the page says ${JSON.stringify((await page.evaluate(() => document.body.innerText.slice(0, 500)).catch(() => '?')))}`);
+    console.log(`     relay: ${knocks} knocks, ${calls} let in, refused: ${[...refused].join(' / ')}`);
+    try { console.log(`     lookup: ${shell('ping', '-c', '1', '-W', '2', process.env.RELAY_HOST).split('\n')[0]}`); } catch (x) { console.log(`     lookup: ${String(x.stderr || x.stdout || x.message).slice(0, 200)}`); }
     console.log(shell('logcat', '-d', '-t', '400', 'AndroidRuntime:E', 'ActivityTaskManager:I', '*:S').split('\n').filter((l) => /solcrypt|FATAL|at app\.|Exception/.test(l)).map((l) => l.replace(/dat=\S+/g, 'dat=…')).slice(-25).join('\n'));
   }
 }

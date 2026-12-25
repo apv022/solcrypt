@@ -130,7 +130,8 @@ try {
     await go(buyer, '#/');
     const ask = buyer.locator(id('ask-seller-btn'));
     for (let i = 0; i < 6 && !await ask.isVisible(); i++) { // the feed may redraw under the first tap
-      await buyer.locator(id('listing-card'), { hasText: 'Leather notebook' }).click().catch(() => {});
+      await buyer.locator(id('listing-card'), { hasText: 'Leather notebook' }).click({ timeout: 4000 }).catch((e) => console.log(`     card: ${e.message.replace(/\s+/g, ' ').slice(0, 900)}`));
+      console.log(`     then at ${new URL(buyer.url()).hash.slice(0, 12)}`);
       await ask.waitFor({ timeout: 3000 }).catch(() => {});
     }
     await ask.click();

@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: apv022/freemanmarket
-          ref: bd434735a85ed0609fe4766e0fd90974df323683
+          ref: 5b88adda8d781d61f206488d75fc3e5ed7296b47
           path: freeman
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -46,11 +46,30 @@ jobs:
           TRIAL=1 android/build.sh
           android/build.sh # leaves the real app's classes in place for the seed
           wait
+      - name: On Android
+        run: bash scripts/nip46/run.sh freeman
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v4
+        with:
+          repository: apv022/freemanmarket
+          ref: 5b88adda8d781d61f206488d75fc3e5ed7296b47
+          path: freeman
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Build the rules and the site
+        run: |
+          set -eu
+          (cd freeman/app && npm ci --ignore-scripts --no-audit --no-fund && npm run build) &
+          android/test.sh | tail -1
+          wait
       - name: The real page against the real code, without the screens
         run: |
           set -eu
           npm install --no-save --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/pw" playwright-core@1.56.0
           PLAYWRIGHT="$RUNNER_TEMP/pw/x.js" node scripts/freeman/market.mjs "$PWD/freeman" /usr/bin/google-chrome
-      - name: On Android
-        if: success() || failure()
-        run: bash scripts/nip46/run.sh freeman
