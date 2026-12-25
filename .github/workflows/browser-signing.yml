@@ -40,7 +40,7 @@ jobs:
           make -s package
           mkdir "$RUNNER_TEMP/next"
           git archive HEAD | tar -xC "$RUNNER_TEMP/next"
-          (cd "$RUNNER_TEMP/next" && sed -i 's/"version": "0.3.0"/"version": "0.99.0"/' app.json extension/manifest.json && make -s package)
+          (cd "$RUNNER_TEMP/next" && sed -i 's/"version": "0.3.0"/"version": "0.99.0"/' app.json extension/manifest.json && make -s package && go test ./cmd/extpack .) # a release stamps the version first, too
           (cd "$(go list -m -f '{{.Dir}}' github.com/apv022/sol)" && go build -mod=readonly -o "$RUNNER_TEMP/sol" ./cmd/sol)
           (cd freeman/app && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
           npm install --no-save --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/pw" playwright-core@1.56.0

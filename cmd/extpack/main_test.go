@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -68,7 +69,9 @@ func TestPackExtension(t *testing.T) {
 			t.Errorf("chrome zip has %s", n)
 		}
 	}
-	if asMap(cm["background"])["service_worker"] != "background-0.3.0.js" || !names["background-0.3.0.js"] || cm["key"] == nil {
+	// Named after the version, which a release stamps before it runs this.
+	worker := fmt.Sprintf("background-%v.js", cm["version"])
+	if asMap(cm["background"])["service_worker"] != worker || !names[worker] || cm["key"] == nil {
 		t.Errorf("chrome manifest: %v", cm)
 	}
 
