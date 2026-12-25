@@ -24,6 +24,26 @@ def tap(n):
     x,y,a,b=map(int,re.findall(r'\d+',n['bounds']))
     shell('input','tap',(x+a)//2,(y+b)//2)
 def click(s): tap(find(s))
+def fill(field,text):
+    """Types into a field of the other app until it holds exactly this. Keys sent before a field has the focus get lost."""
+    seen=''
+    for _ in range(4):
+        def focused(): return next((n for n in ui() if n['class']=='android.widget.EditText' and n.get('focused')=='true'),None)
+        n=focused()
+        if not n or not seen:
+            tap(field())
+            time.sleep(1)
+            n=focused()
+        if not n: continue
+        shell('input','keyevent','KEYCODE_MOVE_END',*(['KEYCODE_DEL']*112))
+        shell('input','text',text)
+        time.sleep(1)
+        n=focused()
+        seen=label(n) if n else ''
+        if seen==text:
+            shell('input','keyevent',111)
+            return
+    raise AssertionError('field holds %d characters, not %d' % (len(seen),len(text)))
 def scroll(pattern,up=False):
     for _ in range(7):
         for n in ui():
@@ -186,10 +206,8 @@ time.sleep(2)
 dismiss_prompts()
 click("^Edit Profile$|^Edits the User's Metadata$")
 find('Username')
-tap(next(n for n in ui() if n['class']=='android.widget.EditText'))
-shell('input','text','offlinefixture')
-shell('input','keyevent',111)
-find('offlinefixture')
+fill(lambda: next(n for n in ui() if n['class']=='android.widget.EditText'),'offlinefixture')
+find('^offlinefixture$')
 # Only the local upload fixture is reachable from the installed release APK.
 subprocess.run(['adb','push','../../extension/icons/icon-128.png','/sdcard/Pictures/fixture.png'],check=True)
 shell('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Pictures/fixture.png')
@@ -217,15 +235,12 @@ scroll('127.0.0.1')
 print('PASS Amethyst accepted the local media descriptor',flush=True)
 # Keep local HTTP out of the public metadata policy. Use a reserved HTTPS
 # address for the separate profile signature, without uploading elsewhere.
-tap(scroll('127.0.0.1'))
-shell('input','keyevent','KEYCODE_MOVE_END',*(['KEYCODE_DEL']*112))
-shell('input','text',media_fixture.alias())
-shell('input','keyevent',111)
+fill(lambda: scroll('127.0.0.1'),media_fixture.alias())
 assert label(find('avatar.example.org'))==media_fixture.alias()
 click('^Save$')
 find('Replace your public profile',10)
 find('android:com.vitorpamplona.amethyst:')
-scroll('name = "offlinefixture"')
+scroll(r'(^|\W)name = "offlinefixture"')
 scroll('picture = "https://avatar.example.org/')
 approve()
 find('Publish an empty external identity list')
