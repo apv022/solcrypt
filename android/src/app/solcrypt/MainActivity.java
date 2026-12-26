@@ -197,9 +197,7 @@ public class MainActivity extends BaseActivity {
         return new Intent("app.sol.action.CONNECT")
                 .setPackage(SOL_PACKAGE)
                 .putExtra("app_id", "solcrypt")
-                .putExtra("name", "SolCrypt")
-                .putExtra("description", "Password manager. Stores your vault, encrypted on this phone, in your Sol feeds.")
-                .putExtra("scopes", new String[]{"feeds", "raypass-v1"});
+                .putExtra("manifest", SolRegistration.JSON);
     }
 
     /** Handles a CONNECT result: null when connected, else a message for the person. */

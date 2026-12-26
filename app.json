@@ -5,6 +5,12 @@
   "description": "A password manager: logins, notes, cards, identities and crypto wallets, end-to-end encrypted between your devices.",
   "exec": "solcrypt",
   "ui": "/",
+  "updates": {
+    "method": "github-channel",
+    "format": "sol-app",
+    "repository": "apv022/solcrypt",
+    "publisher": "jomidbuxucdsuiiajcjndfat3zi5fxs6rx3yf6b76dqn62ogt5nq"
+  },
   "icon": "icon.svg",
   "scopes": ["feeds", "actions", "raypass-v1"],
   "runs_on": ["any"],

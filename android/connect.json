@@ -1,0 +1,17 @@
+{
+  "id": "solcrypt",
+  "name": "SolCrypt",
+  "description": "Password manager. Stores your vault, encrypted on this phone, in your Sol feeds.",
+  "scopes": [
+    "feeds",
+    "raypass-v1"
+  ],
+  "updates": {
+    "method": "github-channel",
+    "format": "apk",
+    "repository": "apv022/solcrypt",
+    "publisher": "jomidbuxucdsuiiajcjndfat3zi5fxs6rx3yf6b76dqn62ogt5nq",
+    "package": "app.solcrypt",
+    "cert": "84c184c00d42e72dd26558a2f5c4e157860aab232004ca710aa043306cb07260"
+  }
+}

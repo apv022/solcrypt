@@ -61,6 +61,9 @@ aapt2 link -o "$OUT/unsigned.apk" -I "$jar" --manifest "$manifest" "${id[@]}" --
 
 # Java 8 bytecode against the API 34 framework classes; the JDK 8 API (--release 8) is the
 # subset Android 8 (API 26) also has, so nothing newer than minSdk slips in from java.*.
+# CONNECT uses the exact version passed to aapt2. Trial and debug copies
+# carry the original vault scopes but cannot enroll in the published channel.
+python3 -I registration.py "$VERSION_NAME" "${RELEASE:-}" > "$OUT/gen/SolRegistration.java"
 source ./secp.sh
 javac -Xlint:all -Xlint:-options -Xlint:-classfile -Xlint:-serial -Xlint:-deprecation -Xlint:-rawtypes -Xlint:-unchecked \
   --release 8 -classpath "$jar:$bc" -d "$OUT/classes" $(find src "${extra[@]}" "$OUT/gen" -name '*.java')
@@ -84,6 +87,13 @@ else
   apksigner sign --ks "$TC/debug.keystore" --ks-pass pass:android --key-pass pass:android --out "$APK" "$OUT/aligned.apk"
 fi
 apksigner verify "$APK"
+if [ -n "${RELEASE:-}" ]; then
+  cert=$(apksigner verify --print-certs "$APK" | awk '/certificate SHA-256 digest:/ { print $NF }')
+  [[ $cert =~ ^[0-9a-f]{64}$ ]] && grep -Fq "\"cert\": \"$cert\"" connect.json || {
+    echo "APK signer does not match the declared Sol update identity" >&2
+    exit 1
+  }
+fi
 badging=$(aapt dump badging "$APK")
 if grep -q '^native-code:' <<<"$badging"; then echo 'Unexpected native library' >&2; exit 1; fi
 rm -f "$OUT/unsigned.apk" "$OUT/aligned.apk" "$OUT/res.zip" "$APK.idsig"

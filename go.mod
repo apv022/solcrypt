@@ -3,7 +3,7 @@ module github.com/apv022/solcrypt
 go 1.27.5
 
 require (
-	github.com/apv022/sol v0.2.0-beta.8.0.20261214062614-a2e4901d75b1
+	github.com/apv022/sol v0.3.39
 	github.com/btcsuite/btcd/btcec/v2 v2.3.5
 	github.com/btcsuite/btcd/btcutil v1.1.6
 	github.com/coder/websocket v1.8.14

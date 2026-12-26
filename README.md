@@ -78,7 +78,7 @@ The threat model is spelled out in [design/DESIGN.md](design/DESIGN.md).
 
 ### First install on Linux
 
-Start Sol first. Run as the user who owns that node on x86_64 or aarch64.
+Start Sol 0.3.39 or newer first. Run as the user who owns that node on x86_64 or aarch64.
 Have `sol`, curl, Python 3.8+ and OpenSSL 3.5+ with ML-DSA-87 on PATH.
 For an existing Raypass vault, complete the [recovery and migration checks](#migrating-from-raypass) first.
 This command cannot migrate Raypass. It leaves optional browser registration and extensions alone.
@@ -91,12 +91,33 @@ less solcrypt-install.sh
 sh solcrypt-install.sh
 ```
 
-This trusts the installer on the default branch. It checks the stable GitHub release against Sol's pinned publisher
-key and verifies the complete platform app bundle before calling
-`sol app install` on the local Unix socket. Set `SOL_DIR` to select a local
-profile. Avoid concurrent installs. Existing registrations are left unchanged.
-Use `sol update --app solcrypt --check` and then `sol update --app solcrypt`
-for later updates. The installer checks its prerequisites instead of installing dependencies.
+This trusts the installer on the default branch. It verifies the signed release and exact
+platform bundle, then approves that publisher and repository on the local node. Set
+`SOL_DIR` to select a local profile. Avoid concurrent installs. Existing registrations
+are left unchanged.
+
+With a stable release that declares its update source (after 0.3.17), a new installation
+can instead use Sol directly. Confirm this fingerprint independently before trusting it.
+
+```sh
+sol app bootstrap solcrypt apv022/solcrypt jomidbuxucdsuiiajcjndfat3zi5fxs6rx3yf6b76dqn62ogt5nq
+```
+
+For an existing, independently verified installation without update approval, check
+`sol apps` and substitute its exact version for VERSION. Approve once with
+`sol app trust-updates solcrypt VERSION apv022/solcrypt jomidbuxucdsuiiajcjndfat3zi5fxs6rx3yf6b76dqn62ogt5nq`.
+To withdraw approval use `sol app revoke-updates solcrypt VERSION`. Never remove an existing
+vault to resolve a publisher conflict.
+
+Check with `sol update --apps --check` and apply with `sol update --apps` or update
+just this app with `sol update --app solcrypt`. This does not replace the browser extension
+or its native helper.
+
+On Android, use the release-signed APK and Sol Mobile 0.3.39 or newer. Open SolCrypt,
+choose **Connect to Sol** (or **Settings → Connect again** for an older registration),
+and review the publisher and vault access in Sol. Android still confirms APK updates.
+Debug and trial builds omit the update declaration. Autofill remains a separate Android
+setting.
 
 ### Other install options
 

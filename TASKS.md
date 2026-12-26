@@ -1,5 +1,10 @@
 # TASKS.md
 
+## Sol 0.3.39 update enrollment
+
+- Desktop and Android declare the existing signed GitHub channel. Keep the vault local, preserve the original grants and Android signer, and require explicit enrollment. Test with `make check`, `scripts/test-install.sh`, `scripts/test-connect.sh` and `android/test.sh`.
+- Release verification still needed. On disposable devices, upgrade from 0.3.17 via the signed channel on desktop and the signed APK on Android. Reconnect in Settings, verify the original vault opens, check autofill, and confirm a different signer cannot replace the package. Check the next signed offer through Sol Mobile with Android confirmation.
+
 ## Signing in the browser refused real shops (2026-12-24, released in v0.3.17)
 
 APV, on the laptop in Brave with the signed v0.3.16: signing in to Freeman Market worked, then *Mark sold* and *Take
